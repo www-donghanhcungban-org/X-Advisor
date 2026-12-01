@@ -12,6 +12,7 @@
 
 ### Changed
 - `takeover` và `resume` idempotent; không tạo draft khi hội thoại `human_owned`; hủy nháp giữ approval và ghi lý do; định danh từ chối khoảng trắng ngoài.
+- Văn bản người nhập (tin của khách, nội dung nháp, bằng chứng đối soát) được chuẩn hóa NFC ở biên trước khi lưu và băm duyệt; định danh kênh vẫn so sánh đúng từng ký tự. Dữ liệu cũ lưu ở dạng NFD vẫn đọc và gửi nguyên văn.
 - `send` ghi kết quả theo compare-and-set để không đè bản đối soát của người vận hành.
 
 ### Fixed

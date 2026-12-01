@@ -33,7 +33,7 @@ x-advisor demo --db /tmp/x-advisor-demo.sqlite3   # cùng luồng, lưu bền tr
 | Kiến trúc và backlog | Ranh giới thành phần, lộ trình MVP 4–6 tuần và v1 8–12 tuần theo giả định nhân lực |
 | Danh mục deployment | Lọc theo tenant, loại dữ liệu, khả năng, quyền sử dụng và vị trí thực thi |
 | Provider contract | Giao diện chung và provider DEMO xác định, không kết nối ngoài |
-| Lõi hội thoại | ID ổn định, nhận diện sự kiện trùng, phiên bản hội thoại và bản nháp |
+| Lõi hội thoại | ID ổn định, nhận diện sự kiện trùng, phiên bản hội thoại và bản nháp; văn bản tiếng Việt được chuẩn hóa NFC ở biên (NFD và NFC là cùng một chuỗi) |
 | Lưu trữ | `Store` tách khỏi luật workflow; `InMemoryStore` và `SqliteStore` (thư viện chuẩn, schema có phiên bản, migration lên/xuống, giao dịch `BEGIN IMMEDIATE`) chạy chung một bộ contract test |
 | Duyệt và gửi | Ràng buộc nội dung/người nhận, tiếp quản, nút dừng, kết quả gửi chưa rõ |
 | Kiểm thử | Các tình huống nghiệp vụ và lỗi có thể làm gửi nhầm hoặc vượt ràng buộc |

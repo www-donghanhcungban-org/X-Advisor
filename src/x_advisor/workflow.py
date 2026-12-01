@@ -28,6 +28,7 @@ from .domain import (
     UnknownConversationError,
     UnknownDraftError,
     content_digest,
+    normalize_text,
     require_identifier,
     require_text,
 )
@@ -86,6 +87,7 @@ class Advisor:
         conversation's tenant so another tenant's output cannot be attached.
         """
         require_text(content, "content")
+        content = normalize_text(content)  # approval hashes this exact, normalized text
         with self._store.transaction():
             conversation = self.get_conversation(key)
             if expected_conversation_version != conversation.version:
@@ -110,6 +112,7 @@ class Advisor:
         expected_revision: int,
     ) -> Draft:
         require_text(content, "content")
+        content = normalize_text(content)
         with self._store.transaction():
             draft = self.get_draft(draft_id)
             if expected_revision != draft.revision:
@@ -276,6 +279,7 @@ class Advisor:
         """
         require_identifier(operator_id, "operator_id")
         require_text(evidence, "evidence")
+        evidence = normalize_text(evidence)
         outcome = DeliveryOutcome(outcome)
         with self._store.transaction():
             draft = self.get_draft(draft_id)
