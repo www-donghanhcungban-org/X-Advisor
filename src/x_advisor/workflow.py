@@ -31,6 +31,7 @@ from .domain import (
     normalize_text,
     require_identifier,
     require_text,
+    require_version,
 )
 from .policy import PolicyViolation, validate_send
 from .store import InMemoryStore, Store, event_identity
@@ -87,6 +88,7 @@ class Advisor:
         conversation's tenant so another tenant's output cannot be attached.
         """
         require_text(content, "content")
+        require_version(expected_conversation_version, "expected_conversation_version")
         content = normalize_text(content)  # approval hashes this exact, normalized text
         with self._store.transaction():
             conversation = self.get_conversation(key)
@@ -113,6 +115,7 @@ class Advisor:
         expected_recipient: ConversationKey,
     ) -> Draft:
         require_text(content, "content")
+        require_version(expected_revision, "expected_revision")
         content = normalize_text(content)
         with self._store.transaction():
             draft = self.get_draft(draft_id)
@@ -144,6 +147,7 @@ class Advisor:
     ) -> Draft:
         """An authenticated UI must establish the approver identity in production."""
         require_identifier(approver_id, "approver_id")
+        require_version(expected_revision, "expected_revision")
         with self._store.transaction():
             draft = self.get_draft(draft_id)
             if expected_revision != draft.revision:
@@ -307,6 +311,8 @@ class Advisor:
         require_text(evidence, "evidence")
         evidence = normalize_text(evidence)
         outcome = DeliveryOutcome(outcome)
+        if outcome is DeliveryOutcome.NOT_SENT and provider_message_id is not None:
+            raise ValueError("provider_message_id only applies when the outcome is SENT")
         with self._store.transaction():
             draft = self.get_draft(draft_id)
             if expected_recipient != draft.key:

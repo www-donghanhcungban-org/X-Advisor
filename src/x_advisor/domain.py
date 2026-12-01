@@ -8,8 +8,26 @@ from typing import Protocol
 
 
 def require_text(value: str, field: str) -> None:
+    """Reject text no store can hold or no person can read: blank, NUL, or not valid UTF-8.
+
+    Zero-width and other format characters alone count as blank; a ZWJ inside real text is fine.
+    """
     if not isinstance(value, str) or not value.strip():
         raise ValueError(f"{field} must be a non-empty string")
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError:
+        raise ValueError(f"{field} must be valid Unicode text (no lone surrogates)") from None
+    if "\x00" in value:
+        raise ValueError(f"{field} must not contain NUL")
+    if all(unicodedata.category(ch) == "Cf" or ch.isspace() for ch in value):
+        raise ValueError(f"{field} must be a non-empty string")
+
+
+def require_version(value: int, field: str) -> None:
+    """Versions are plain integers; ``True`` equals 1 but is a different intent."""
+    if type(value) is not int:
+        raise ValueError(f"{field} must be an integer")
 
 
 def normalize_text(value: str) -> str:

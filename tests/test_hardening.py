@@ -67,6 +67,47 @@ class HardeningTests(unittest.TestCase):
         self.assertEqual(DraftState.DELIVERY_UNKNOWN, result.state)
         return result
 
+    # --- input boundary (AUD-CODE-003/004/005/006) -------------------------
+
+    def test_text_that_cannot_be_stored_or_shown_is_rejected_at_the_boundary(self):
+        for bad in ("a\ud800b", "​‌", "tr\x00ước"):
+            with self.subTest(text=repr(bad)):
+                with self.assertRaises(ValueError):
+                    InboundEvent(self.key, "e-bad", bad)
+                with self.assertRaises(ValueError):
+                    self.draft(bad)
+        # Ordinary text with a zero-width joiner or a newline is still fine.
+        self.assertEqual("a\nb", self.draft("a\nb").content)
+        self.assertEqual("a‍b", self.draft("a‍b").content)
+
+    def test_a_boolean_is_not_a_version(self):
+        self.assertEqual(1, self.version())
+        with self.assertRaises(ValueError):
+            self.advisor.create_draft(self.key, "x", expected_conversation_version=True)
+        draft = self.draft()
+        self.assertEqual(1, draft.revision)
+        with self.assertRaises(ValueError):
+            self.advisor.revise_draft(
+                draft.draft_id, "y", expected_revision=True, expected_recipient=self.key
+            )
+        with self.assertRaises(ValueError):
+            self.advisor.approve(
+                draft.draft_id, "operator-a", expected_revision=True, expected_recipient=self.key
+            )
+
+    def test_not_sent_rejects_a_provider_message_id(self):
+        draft = self.unknown_draft()
+        with self.assertRaises(ValueError):
+            self.advisor.resolve_delivery(
+                draft.draft_id,
+                outcome=DeliveryOutcome.NOT_SENT,
+                operator_id="operator-a",
+                evidence="kênh không có tin",
+                provider_message_id="msg-1",
+                expected_recipient=self.key,
+            )
+        self.assertIs(DraftState.DELIVERY_UNKNOWN, self.advisor.get_draft(draft.draft_id).state)
+
     # --- resolve_delivery -------------------------------------------------
 
     def test_unknown_delivery_holds_conversation_until_resolved_not_sent(self):

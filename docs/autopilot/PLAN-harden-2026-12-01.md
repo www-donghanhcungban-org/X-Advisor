@@ -47,7 +47,7 @@ Sửa các phát hiện đã xác minh theo mức, bug nào cũng có test tái 
 
 ### Đợt 2 — lưu trữ
 - [x] `T-103` AUD-DATA-001: kiểm `user_version` và schema trước khi bật WAL, từ chối DB lạ có `user_version` từ 1 trở lên không phải của X-Advisor; test cho ca 0, 1 và 7 (files: src/x_advisor/sqlite_store.py, tests/test_store_contract.py, CHANGELOG.md) — Gate: `PYTHONPATH=src python3 -m unittest discover -s tests`
-- [ ] `T-104` AUD-CODE-003 và AUD-CODE-004/005/006: từ chối chuỗi không mã hóa UTF-8 được, nội dung chỉ có ký tự định dạng hoặc NUL, `bool` làm phiên bản, và `provider_message_id` đi kèm NOT_SENT; test contract cho cả hai store (files: src/x_advisor/domain.py, src/x_advisor/workflow.py, src/x_advisor/store.py, tests/test_store_contract.py, tests/test_hardening.py) — Gate: `PYTHONPATH=src python3 -m unittest discover -s tests`
+- [x] `T-104` AUD-CODE-003 và AUD-CODE-004/005/006: từ chối chuỗi không mã hóa UTF-8 được, nội dung chỉ có ký tự định dạng hoặc NUL, `bool` làm phiên bản, và `provider_message_id` đi kèm NOT_SENT; test contract cho cả hai store (files: src/x_advisor/domain.py, src/x_advisor/workflow.py, src/x_advisor/store.py, tests/test_store_contract.py, tests/test_hardening.py) — Gate: `PYTHONPATH=src python3 -m unittest discover -s tests`
 
 ### Đợt 3 — phát hành và test vệ sinh
 - [ ] `T-105` AUD-XFEAT-001 phần sửa được: `--version` đọc từ metadata của gói, test changelog chịu được heading phiên bản do release-please sinh, thêm test `--version` khớp pyproject; phần quyền Actions để `loop defer` (files: src/x_advisor/__main__.py, tests/test_repo_hygiene.py, tests/test_release_config.py, release-please-config.json) — Gate: `PYTHONPATH=src python3 -m unittest tests.test_release_config tests.test_repo_hygiene tests.test_public_api`
