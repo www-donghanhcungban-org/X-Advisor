@@ -36,11 +36,14 @@ class WorkflowTests(unittest.TestCase):
 
     def approved_draft(self):
         draft = self.advisor.create_draft(
-            self.key, "Giờ mở cửa: 08:00–17:00.",
+            self.key,
+            "Giờ mở cửa: 08:00–17:00.",
             expected_conversation_version=self.advisor.get_conversation(self.key).version,
         )
         return self.advisor.approve(
-            draft.draft_id, "operator-a", expected_revision=draft.revision,
+            draft.draft_id,
+            "operator-a",
+            expected_revision=draft.revision,
             expected_recipient=self.key,
         )
 
@@ -49,7 +52,9 @@ class WorkflowTests(unittest.TestCase):
 
     def test_unapproved_draft_never_calls_sender(self):
         draft = self.advisor.create_draft(
-            self.key, "Câu trả lời chưa duyệt", expected_conversation_version=1,
+            self.key,
+            "Câu trả lời chưa duyệt",
+            expected_conversation_version=1,
         )
         with self.assertRaisesRegex(PolicyViolation, "not_approved"):
             self.dispatch(draft)
@@ -59,10 +64,14 @@ class WorkflowTests(unittest.TestCase):
         advisor = InMemoryAdvisor()
         advisor.receive(self.event)
         draft = advisor.create_draft(
-            self.key, "Bản nháp đã duyệt khi đang dừng gửi", expected_conversation_version=1,
+            self.key,
+            "Bản nháp đã duyệt khi đang dừng gửi",
+            expected_conversation_version=1,
         )
         advisor.approve(
-            draft.draft_id, "operator-a", expected_revision=draft.revision,
+            draft.draft_id,
+            "operator-a",
+            expected_revision=draft.revision,
             expected_recipient=self.key,
         )
         with self.assertRaisesRegex(PolicyViolation, "kill_switch_active"):
@@ -109,7 +118,8 @@ class WorkflowTests(unittest.TestCase):
         self.advisor.receive(InboundEvent(self.key, "incoming-2", "Tôi đổi yêu cầu"))
         with self.assertRaisesRegex(PolicyViolation, "stale_conversation"):
             self.advisor.create_draft(
-                self.key, "Kết quả được tạo từ câu hỏi cũ",
+                self.key,
+                "Kết quả được tạo từ câu hỏi cũ",
                 expected_conversation_version=generation_version,
             )
         self.assertEqual([], self.sender.messages)
@@ -117,14 +127,18 @@ class WorkflowTests(unittest.TestCase):
     def test_revision_requires_fresh_approval(self):
         draft = self.approved_draft()
         revised = self.advisor.revise_draft(
-            draft.draft_id, "Nội dung đã sửa", expected_revision=draft.revision,
+            draft.draft_id,
+            "Nội dung đã sửa",
+            expected_revision=draft.revision,
         )
         self.assertEqual(2, revised.revision)
         self.assertIsNone(revised.approval)
         with self.assertRaisesRegex(PolicyViolation, "not_approved"):
             self.dispatch(revised)
         self.advisor.approve(
-            revised.draft_id, "operator-b", expected_revision=revised.revision,
+            revised.draft_id,
+            "operator-b",
+            expected_revision=revised.revision,
             expected_recipient=self.key,
         )
         self.dispatch(revised)
@@ -139,30 +153,39 @@ class WorkflowTests(unittest.TestCase):
 
     def test_stale_operator_view_cannot_approve_an_unseen_revision(self):
         displayed = self.advisor.create_draft(
-            self.key, "Nội dung người duyệt đã thấy", expected_conversation_version=1,
+            self.key,
+            "Nội dung người duyệt đã thấy",
+            expected_conversation_version=1,
         )
         self.advisor.revise_draft(
-            displayed.draft_id, "Nội dung đã đổi ở cửa sổ khác",
+            displayed.draft_id,
+            "Nội dung đã đổi ở cửa sổ khác",
             expected_revision=displayed.revision,
         )
         with self.assertRaisesRegex(PolicyViolation, "stale_draft_revision"):
             self.advisor.approve(
-                displayed.draft_id, "operator-a", expected_revision=displayed.revision,
+                displayed.draft_id,
+                "operator-a",
+                expected_revision=displayed.revision,
                 expected_recipient=self.key,
             )
         self.assertEqual(DraftState.DRAFT, self.advisor.get_draft(displayed.draft_id).state)
 
     def test_stale_operator_edit_cannot_overwrite_a_newer_revision(self):
         displayed = self.advisor.create_draft(
-            self.key, "Nội dung ban đầu", expected_conversation_version=1,
+            self.key,
+            "Nội dung ban đầu",
+            expected_conversation_version=1,
         )
         current = self.advisor.revise_draft(
-            displayed.draft_id, "Nội dung đã sửa ở cửa sổ khác",
+            displayed.draft_id,
+            "Nội dung đã sửa ở cửa sổ khác",
             expected_revision=displayed.revision,
         )
         with self.assertRaisesRegex(PolicyViolation, "stale_draft_revision"):
             self.advisor.revise_draft(
-                displayed.draft_id, "Chỉnh sửa từ cửa sổ cũ",
+                displayed.draft_id,
+                "Chỉnh sửa từ cửa sổ cũ",
                 expected_revision=displayed.revision,
             )
         self.assertEqual(current, self.advisor.get_draft(displayed.draft_id))
@@ -195,11 +218,15 @@ class WorkflowTests(unittest.TestCase):
         with self.assertRaises(PolicyViolation):
             self.dispatch(draft)
         replacement = self.advisor.create_draft(
-            self.key, "Một bản nháp khác", expected_conversation_version=1,
+            self.key,
+            "Một bản nháp khác",
+            expected_conversation_version=1,
         )
         with self.assertRaisesRegex(PolicyViolation, "unresolved_delivery"):
             self.advisor.approve(
-                replacement.draft_id, "operator-a", expected_revision=replacement.revision,
+                replacement.draft_id,
+                "operator-a",
+                expected_revision=replacement.revision,
                 expected_recipient=self.key,
             )
         self.assertEqual(1, len(self.sender.messages))

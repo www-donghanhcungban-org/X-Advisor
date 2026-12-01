@@ -4,13 +4,13 @@
 # gate = build → typecheck → lint → test (CI mẫu chạy cùng lệnh qua gate-par: typecheck ∥ lint ∥ build → test song song
 # trong job `gate`, ADR-0039/D-128); gate-fast = format_check → lint → typecheck → test_fast.
 # Autopilot đang chạy mà lint/test rỗng hay no-op (true, :, echo …) = cổng ĐỎ (ADR-0011); CI mẫu đỏ tới khi có lệnh thật.
-lint: "ruff check src tests"
+lint: "ruff check src tests .github/scripts"
 typecheck: "python3 -m mypy src"
 test: "PYTHONPATH=src python3 -m unittest discover -s tests"
 build: "python3 -m compileall -q src"
-format: ""
+format: "ruff format src tests .github/scripts"
 setup: "" # cài phụ thuộc trước mỗi job CI (npm ci · pip install …); trống = bỏ qua
-format_check: "" # sàn M/L: kiểm format không ghi file, đỏ khi lệch
+format_check: "ruff format --check src tests .github/scripts" # sàn M/L: kiểm format không ghi file, đỏ khi lệch
 # Formatter Markdown (prettier, markdownlint…): thêm `GO-NO-GO*.md` vào file ignore của nó (`.prettierignore`,
 # `.markdownlintignore`) — `dev-task.sh format` không ghi file này (dòng ký §5 của người), cổng kiểm sẽ đỏ (AUD-SEC-649).
 coverage: "" # sàn M/L: test có ngưỡng coverage; artefact ra mktemp, không `|| true`

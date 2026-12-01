@@ -1,0 +1,42 @@
+"""Run the README's fenced bash blocks from a clean copy of the tree (blueprint BASE-DOC-005).
+
+The commands are taken from the README itself, so documentation that drifts from
+the code fails CI. Usage: python .github/scripts/readme_smoke.py
+"""
+
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+IGNORE = shutil.ignore_patterns(
+    ".git", ".venv", "__pycache__", ".ruff_cache", ".mypy_cache", ".autopilot", "*.egg-info", "build"
+)
+
+
+def bash_blocks(text: str) -> list[str]:
+    return re.findall(r"```bash\n(.*?)```", text, flags=re.DOTALL)
+
+
+def main() -> int:
+    blocks = bash_blocks((ROOT / "README.md").read_text(encoding="utf-8"))
+    if not blocks:
+        print("README.md has no bash blocks to run", file=sys.stderr)
+        return 1
+    with tempfile.TemporaryDirectory() as tmp:
+        work = Path(tmp) / "clone"
+        shutil.copytree(ROOT, work, ignore=IGNORE)
+        for index, block in enumerate(blocks, start=1):
+            print(f"--- README bash block {index} ---")
+            result = subprocess.run(["bash", "-eo", "pipefail", "-c", block], cwd=work, check=False)
+            if result.returncode != 0:
+                print(f"README bash block {index} failed with exit {result.returncode}", file=sys.stderr)
+                return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
