@@ -65,7 +65,7 @@ Tách luật workflow khỏi nơi lưu (Store), thêm SqliteStore bằng thư vi
 - [x] `T-008` Áp dụng `ruff format`, điền `format`/`format_check` ở xt.yaml, thêm vào CI: format --check, kiểm commit theo Conventional Commits, kiểm CHANGELOG, kiểm liên kết nội bộ, readme-smoke (chạy lệnh cài/chạy/test của README); thêm kiểm tra tĩnh `tests/test_ci_config.py` (sau: T-007; files: .github/workflows/ci.yml, xt.yaml, tests/test_ci_config.py, src/, tests/) — Gate: `ruff format --check src tests && PYTHONPATH=src python3 -m unittest tests.test_ci_config`
 
 ### Lát 7 — Lint nghiêm
-- [ ] `T-009` Bật thêm rule ruff `S` (bandit) và `BLE`; mọi `noqa` và rule tắt có lý do tại chỗ; test kiểm không có `noqa` thiếu lý do và không có `except: pass`; không đổi hành vi (sau: T-008; files: pyproject.toml, src/, tests/test_lint_policy.py) — Gate: `ruff check src tests && python3 -m mypy src && PYTHONPATH=src python3 -m unittest tests.test_lint_policy`
+- [x] `T-009` Bật thêm rule ruff `S` (bandit) và `BLE`; mọi `noqa` và rule tắt có lý do tại chỗ; test kiểm không có `noqa` thiếu lý do và không có `except: pass`; không đổi hành vi (sau: T-008; files: pyproject.toml, src/, tests/test_lint_policy.py) — Gate: `ruff check src tests && python3 -m mypy src && PYTHONPATH=src python3 -m unittest tests.test_lint_policy`
 
 ### Lát 8 — Chuẩn hóa NFC
 - [ ] `T-010` Chuẩn hóa NFC ở biên trước khi lưu: `InboundEvent.text` và nội dung draft (tạo/sửa) trước khi băm; ca biên: NFD và NFC cùng một chuỗi, replay NFD của sự kiện đã lưu NFC là trùng, chuỗi rỗng sau chuẩn hóa vẫn bị từ chối, hash duyệt theo nội dung đã chuẩn hóa (sau: T-009; topo: review; files: src/x_advisor/domain.py, src/x_advisor/workflow.py, tests/test_unicode.py) — Gate: `PYTHONPATH=src python3 -m unittest tests.test_unicode`

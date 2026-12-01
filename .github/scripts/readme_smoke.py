@@ -31,7 +31,9 @@ def main() -> int:
         shutil.copytree(ROOT, work, ignore=IGNORE)
         for index, block in enumerate(blocks, start=1):
             print(f"--- README bash block {index} ---")
-            result = subprocess.run(["bash", "-eo", "pipefail", "-c", block], cwd=work, check=False)
+            # S603: lệnh cố định; đối số do CI hoặc README của chính repo cấp, không phải đầu vào ngoài.
+            # S607: git và bash nằm trong PATH của CI; không có đường dẫn tuyệt đối ổn định.
+            result = subprocess.run(["bash", "-eo", "pipefail", "-c", block], cwd=work, check=False)  # noqa: S603, S607
             if result.returncode != 0:
                 print(f"README bash block {index} failed with exit {result.returncode}", file=sys.stderr)
                 return 1

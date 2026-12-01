@@ -25,8 +25,10 @@ def main(argv: list[str]) -> int:
     if len(argv) != 2:
         print(__doc__, file=sys.stderr)
         return 2
-    subjects = subprocess.run(
-        ["git", "log", "--no-merges", "--format=%s", argv[1]],
+    # S603: lệnh cố định; đối số do CI hoặc README của chính repo cấp, không phải đầu vào ngoài.
+    subjects = subprocess.run(  # noqa: S603
+        # S607: git và bash nằm trong PATH của CI; không có đường dẫn tuyệt đối ổn định.
+        ["git", "log", "--no-merges", "--format=%s", argv[1]],  # noqa: S607
         check=True,
         capture_output=True,
         text=True,

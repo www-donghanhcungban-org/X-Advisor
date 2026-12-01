@@ -234,7 +234,8 @@ class Advisor:
                 state=DraftState.DELIVERY_UNKNOWN,
                 failure_reason="delivery_uncertain",
             )
-        except Exception:
+        # BLE001: có chủ ý; lỗi lạ của sender thành delivery_unknown, không retry mù.
+        except Exception:  # noqa: BLE001
             # A transport/parser failure may occur after the provider accepted
             # the message. Do not turn an unknown exception into a safe retry.
             result = replace(
