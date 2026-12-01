@@ -4,11 +4,12 @@
 
 ## Đang làm
 - Sổ audit 2026-12-01 (`docs/ops/AUDIT-STATUS.md`): 0 🔴, 1 🟠 mở (AUD-XFEAT-001, phần cần chủ repo), 🟢 còn mở ít hơn trước. Mọi PR #8–#14 đã merge vào `main` (commit `ec2cada`).
-- Chuỗi PR nháp, merge theo thứ tự số nhỏ trước: #15 (phản hồi FB-003 về guard, CI xanh) → #16 (AUD-CODE-002: `send` huỷ nháp còn lại, CI xanh) → #17 (lô 🟢: AUD-HAR-001/003, DATA-002/003, CODE-010; nhánh `fix/audit-green-batch-2`, chưa mở PR vì #16 chưa merge, `LOOP-STOP-031`).
+- Release-please đã mở PR #17 (phát hành 0.2.0): CHƯA merge, chờ cổng ký (`/audit delta`, `release-check`, `GO-NO-GO.md`).
+- Chuỗi PR nháp, merge theo thứ tự số nhỏ trước: #15 (phản hồi FB-003 về guard, CI xanh) → #16 (AUD-CODE-002: `send` huỷ nháp còn lại, CI xanh) → #18 (lô 🟢: AUD-HAR-001/003, DATA-002/003, CODE-010; nhánh `fix/audit-green-batch-2`, chưa mở PR vì #16 chưa merge, `LOOP-STOP-031`).
 
 ## Tiếp theo
-1. Người merge #15 rồi #16. Sau đó tôi rebase `fix/audit-green-batch-2`, mở PR nháp (số dự kiến #17, các dòng sổ đã ghi #17 — sửa nếu số khác).
-2. Người bật Settings → Actions → General → "Allow GitHub Actions to create and approve pull requests", để release-please mở PR phát hành (AUD-XFEAT-001). Dọn nhánh `release-please--branches--main--components--x-advisor` trên remote nếu còn commit 0.2.0 lỗi thời.
+1. Người merge #15 rồi #16. Sau đó tôi rebase `fix/audit-green-batch-2`, mở PR nháp (số dự kiến #18, các dòng sổ đã ghi #18 — sửa nếu số khác).
+2. Quyền Actions tạo PR đã bật (xác minh 2026-12-01); chạy lại workflow xanh và mở #17. AUD-XFEAT-001 đóng khi #17 xử lý xong (merge sau cổng ký hoặc đóng).
 3. Người áp ruleset mới (thêm check `secrets`): `! gh api -X PUT repos/www-donghanhcungban-org/X-Advisor/rulesets/28466221 --input .github/rulesets/main.json`. Chỉ áp SAU khi job `secrets` đã chạy xanh trên `main` (đã xanh trên PR #16).
 4. Cổng ký (bước 5 của `/complete`): `/audit delta`, rà nợ review theo lô trên diff tích luỹ (T-101, T-102, AUD-CODE-002 chạm luồng gửi), `release-check`, `GO-NO-GO.md`; làm lại `feedback add` và `feedback collect`.
 5. Backlog: các 🟢 còn mở (DEP-001, CODE-007/008/009, CI-002, DATA-004, ARCH-001, HAR-004); adapter PostgreSQL; P0 01 cần chủ nghiệp vụ; SHOULD của blueprint (914 mục) chưa xét.
