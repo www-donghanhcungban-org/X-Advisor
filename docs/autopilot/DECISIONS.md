@@ -29,3 +29,10 @@
 - Chọn: MIT như X-Templates + ruleset main bắt buộc PR và check test, chặn force-push và xóa
 - Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: chủ dự án đã ủy quyền; MIT nhất quán với tiền lệ của chính chủ (X-Templates, Copyright www-donghanhcungban-org); không có license thì người dùng không có quyền hợp pháp; ruleset là đường lùi được và khớp BASE-REPO-008
 - Đường lùi: Xóa LICENSE (hoặc đổi license bằng PR), xóa ruleset trong Settings
+
+### D-005 · 2026-12-01T11:16:32+00:00 · Công cụ phát hành và kênh publish cho X-Advisor (chủ dự án: 'theo đề xuất của bạn')
+
+- Phương án: (1) release-please (PR phát hành từ Conventional Commits), chưa publish PyPI cho tới khi có pilot · (2) Gõ tay version và changelog, publish PyPI ngay
+- Chọn: release-please (PR phát hành từ Conventional Commits), chưa publish PyPI cho tới khi có pilot
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: version/changelog sinh từ metadata, không gõ tay; không publish gói chưa ổn định (lõi offline, SqliteStore không phải outbox production); merge release PR chỉ tạo tag, đảo ngược được
+- Đường lùi: Xóa release-please.yml, release-please-config.json, .release-please-manifest.json
