@@ -116,8 +116,9 @@ def migrate(
 ) -> int:
     """Move the database to ``target`` (default: latest) and return the new version.
 
-    The connection must be in autocommit mode (``isolation_level=None``) and not
-    inside a transaction. Moving to a lower version requires ``allow_data_loss``.
+    The connection must be in autocommit mode (``isolation_level=None``, or
+    ``autocommit=True`` on Python 3.12+) and not inside a transaction. Moving to a
+    lower version requires ``allow_data_loss``.
     """
     _validate(migrations)
     latest = len(migrations)

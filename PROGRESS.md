@@ -1,18 +1,18 @@
 # PROGRESS.md — X-Advisor
 
-> Giai đoạn hiện tại: pha harden (`/complete`), đang dọn 🟢 còn lại của sổ audit · Cập nhật: 2026-12-01 · Nhánh: fix/audit-green-batch-2
+> Giai đoạn hiện tại: pha harden (`/complete`), đang ở cổng ký · Cập nhật: 2026-12-01 · Nhánh: fix/audit-green-batch-3
 
 ## Đang làm
-- Sổ audit 2026-12-01 (`docs/ops/AUDIT-STATUS.md`): 0 🔴, 1 🟠 mở (AUD-XFEAT-001, phần cần chủ repo), 🟢 còn mở ít hơn trước. Mọi PR #8–#14 đã merge vào `main` (commit `ec2cada`).
-- Release-please đã mở PR #17 (phát hành 0.2.0): CHƯA merge, chờ cổng ký (`/audit delta`, `release-check`, `GO-NO-GO.md`).
-- Chuỗi PR nháp, merge theo thứ tự số nhỏ trước: #15 (phản hồi FB-003 về guard, CI xanh) → #16 (AUD-CODE-002: `send` huỷ nháp còn lại, CI xanh) → #18 (lô 🟢: AUD-HAR-001/003, DATA-002/003, CODE-010; nhánh `fix/audit-green-batch-2`, chưa mở PR vì #16 chưa merge, `LOOP-STOP-031`).
+- Sổ audit 2026-12-01 (`docs/ops/AUDIT-STATUS.md`): 0 🔴, 1 🟠 mở (AUD-XFEAT-001), 🟢 còn mở ít. `main` ở `e3bc75a`; PR #8–#16 đã merge.
+- PR #17 (release-please, phát hành 0.2.0): đang mở, CHƯA merge, chưa có check nào (PR do bot tạo không kích CI). Chờ cổng ký.
+- PR #18 (lô 🟢: AUD-HAR-001/003, DATA-002/003, CODE-010; nhánh `fix/audit-green-batch-3`): nháp, CI xanh, reviewer độc lập không thấy 🔴. Chưa `gh pr ready` vì #17 có số nhỏ hơn (`LOOP-STOP-031`); xem `xt.py pr next --pr 18`.
 
 ## Tiếp theo
-1. Người merge #15 rồi #16. Sau đó tôi rebase `fix/audit-green-batch-2`, mở PR nháp (số dự kiến #18, các dòng sổ đã ghi #18 — sửa nếu số khác).
-2. Quyền Actions tạo PR đã bật (xác minh 2026-12-01); chạy lại workflow xanh và mở #17. AUD-XFEAT-001 đóng khi #17 xử lý xong (merge sau cổng ký hoặc đóng).
-3. Người áp ruleset mới (thêm check `secrets`): `! gh api -X PUT repos/www-donghanhcungban-org/X-Advisor/rulesets/28466221 --input .github/rulesets/main.json`. Chỉ áp SAU khi job `secrets` đã chạy xanh trên `main` (đã xanh trên PR #16).
-4. Cổng ký (bước 5 của `/complete`): `/audit delta`, rà nợ review theo lô trên diff tích luỹ (T-101, T-102, AUD-CODE-002 chạm luồng gửi), `release-check`, `GO-NO-GO.md`; làm lại `feedback add` và `feedback collect`.
-5. Backlog: các 🟢 còn mở (DEP-001, CODE-007/008/009, CI-002, DATA-004, ARCH-001, HAR-004); adapter PostgreSQL; P0 01 cần chủ nghiệp vụ; SHOULD của blueprint (914 mục) chưa xét.
+1. Xử lý #18 theo `pr next`, người merge. Quyết định số phận #17 (đề nghị: không merge trước khi cổng ký GO; mở lại PR bằng tài khoản người để kích CI).
+2. Cổng ký (bước 5 của `/complete`) sau khi #18 merge: `/audit delta`, rà nợ review theo lô trên diff tích luỹ (T-101, T-102, AUD-CODE-002 chạm luồng gửi), `loop verify --all`, `release-check`, `GO-NO-GO.md` (người ký §5); làm lại `feedback add` và `feedback collect`.
+3. AUD-XFEAT-001 đóng khi #17 được xử lý (quyền Actions tạo PR đã bật, release-please đã mở #17).
+4. Backlog: 🟢 còn mở (DEP-001, CODE-007/008/009, CI-002, DATA-004, ARCH-001, HAR-004, ký tự trống nhóm Lo/So như U+3164, U+2800); adapter PostgreSQL; P0 01 cần chủ nghiệp vụ; SHOULD của blueprint (914 mục) chưa xét.
+5. Ruleset `main` đã áp (đòi `secrets`, `test 3.11`, `test 3.13`, nhánh phải theo `main`).
 
 ## Quyết định
 - 2026-12-01 Preset `safe`, sau đó D-007 nâng `merge_autonomy` lên L3.
@@ -23,8 +23,8 @@
 - Nợ kỹ thuật chấp nhận: `SqliteStore` không phải outbox production (không lease/retry/mã hóa/retention/backup đã diễn tập) — hạn trả: trước pilot gửi thật. 22 mục MUST `[~] Không áp dụng` xét lại khi thêm mạng/env/log/tiền/publish.
 
 ## Bàn giao phiên
-- Commit cuối trên nhánh chính: `ec2cada` · CI: xanh cho PR #15, #16
+- Commit cuối trên nhánh chính: `e3bc75a` · CI: xanh cho PR #18; #17 chưa có check
 - Lệnh kiểm nhanh: `bash .xtemplates/scripts/dev-task.sh gate-fast` → exit 0; `python3 .xtemplates/scripts/xt.py audit check docs/ops/AUDIT-STATUS.md` → exit 0
-- Đang chặn: quyền Actions tạo PR (chủ repo); merge #15, #16
-- Việc dở chưa commit: lô 🟢 trên nhánh `fix/audit-green-batch-2` (sửa xong, đang commit)
-- Câu hỏi cần người: merge #15, #16; bật quyền Actions; áp ruleset
+- Đang chặn: số phận #17; guard quá hạn khi quét `gh api …/merge` (người tự chạy merge, xem feedback FB-002/FB-003)
+- Việc dở chưa commit: không
+- Câu hỏi cần người: xử lý #17; merge #18 khi `pr next` cho phép
