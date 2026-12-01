@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import time
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from pathlib import Path
@@ -141,6 +142,40 @@ def _draft_from(row: tuple[Any, ...]) -> Draft:
     )
 
 
+def _refuse_foreign_database(conn: sqlite3.Connection) -> None:
+    """A database at schema 0 must be empty (a fully downgraded one keeps only its log table)."""
+    # One read transaction: another process may migrate a new file between two separate reads.
+    conn.execute("BEGIN")
+    try:
+        version = int(conn.execute("PRAGMA user_version").fetchone()[0])
+        names = {
+            row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'")
+        }
+    finally:
+        conn.execute("ROLLBACK")
+    if version == 0 and names - {"schema_migrations"}:
+        raise MigrationError("database already holds other tables; refusing to add the X-Advisor schema")
+
+
+def _enable_wal(conn: sqlite3.Connection, timeout_seconds: float) -> None:
+    """Switch to WAL; unlike normal statements this PRAGMA fails at once instead of waiting.
+
+    Several processes opening a brand-new file can collide here, so retry until the
+    same busy timeout the connection uses elsewhere has passed.
+    """
+    deadline = time.monotonic() + timeout_seconds
+    while True:
+        try:
+            conn.execute("PRAGMA journal_mode = WAL")
+            return
+        except sqlite3.OperationalError as exc:
+            if "locked" not in str(exc) and "busy" not in str(exc):
+                raise
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(0.02)
+
+
 class SqliteStore:
     def __init__(self, path: str | Path, *, busy_timeout_seconds: float = 5.0) -> None:
         if sqlite3.sqlite_version_info < MIN_SQLITE:
@@ -148,8 +183,9 @@ class SqliteStore:
         self._conn = sqlite3.connect(str(path), isolation_level=None, timeout=busy_timeout_seconds)
         self._depth = 0
         try:
+            _refuse_foreign_database(self._conn)
             self._conn.execute("PRAGMA foreign_keys = ON")
-            self._conn.execute("PRAGMA journal_mode = WAL")  # stays "memory" for :memory:
+            _enable_wal(self._conn, busy_timeout_seconds)  # stays "memory" for :memory:
             self._conn.execute("PRAGMA synchronous = FULL")
             migrate(self._conn)
         except BaseException:

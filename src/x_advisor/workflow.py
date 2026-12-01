@@ -202,7 +202,11 @@ class Advisor:
         never holds a store lock. A crash in between leaves ``sending``, which
         holds the conversation like ``delivery_unknown``. The sender must not
         silently retry non-idempotent sends. A kill switch cannot recall a
-        request already accepted by the sender.
+        request already accepted by the sender. Do not call ``send`` inside an outer
+        ``store.transaction()``: the sender would then run while the lock is held.
+        If an operator reconciled the
+        draft while the sender ran, the operator's record is kept and
+        ``PolicyViolation("delivery_resolved_during_send")`` reports the late result.
         """
         with self._store.transaction():
             draft = self.get_draft(draft_id)
@@ -245,6 +249,11 @@ class Advisor:
                 provider_message_id=receipt.provider_message_id,
             )
         with self._store.transaction():
+            # Compare-and-set: an operator may have reconciled this draft while the
+            # sender was running. Never overwrite that record with a late result.
+            current = self.get_draft(draft_id)
+            if current.state is not DraftState.SENDING:
+                raise PolicyViolation("delivery_resolved_during_send")
             self._store.put_draft(result)
         return result
 

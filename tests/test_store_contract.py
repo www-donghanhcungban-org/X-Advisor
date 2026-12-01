@@ -1,6 +1,9 @@
 """Run the workflow test suites unchanged against SqliteStore, then test the store itself."""
 
+import os
 import sqlite3
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -8,6 +11,7 @@ from unittest import mock
 
 import test_hardening
 import test_workflow
+import x_advisor
 from x_advisor import (
     Advisor,
     ConversationKey,
@@ -19,7 +23,7 @@ from x_advisor import (
     SendReceipt,
 )
 from x_advisor.migrations import LATEST_VERSION, MigrationError, SchemaTooNewError
-from x_advisor.sqlite_store import SqliteStore
+from x_advisor.sqlite_store import SqliteStore, _enable_wal
 
 
 class SqliteBackedMixin:
@@ -195,8 +199,99 @@ class SqliteStoreTests(unittest.TestCase):
         raw = sqlite3.connect(self.path, isolation_level=None)
         raw.execute(f"PRAGMA user_version = {LATEST_VERSION + 1}")
         raw.close()
-        with self.assertRaises(SchemaTooNewError):
+        opened: list[sqlite3.Connection] = []
+        real_connect = sqlite3.connect
+
+        def recording_connect(*args, **kwargs):
+            opened.append(real_connect(*args, **kwargs))
+            return opened[-1]
+
+        with mock.patch.object(sqlite3, "connect", recording_connect), self.assertRaises(SchemaTooNewError):
             SqliteStore(self.path)
+        self.assertEqual(1, len(opened))
+        with self.assertRaises(sqlite3.ProgrammingError):  # "Cannot operate on a closed database"
+            opened[0].execute("SELECT 1")
+
+    def test_foreign_database_is_refused_and_left_untouched(self) -> None:
+        raw = sqlite3.connect(self.path, isolation_level=None)
+        raw.execute("CREATE TABLE invoices (id INTEGER PRIMARY KEY, total INTEGER)")
+        mode_before = raw.execute("PRAGMA journal_mode").fetchone()[0]
+        raw.close()
+        with self.assertRaisesRegex(MigrationError, "other tables"):
+            SqliteStore(self.path)
+        check = sqlite3.connect(self.path, isolation_level=None)
+        self.addCleanup(check.close)
+        names = {row[0] for row in check.execute("SELECT name FROM sqlite_master")}
+        self.assertEqual({"invoices"}, names)
+        self.assertEqual(0, check.execute("PRAGMA user_version").fetchone()[0])
+        self.assertEqual(mode_before, check.execute("PRAGMA journal_mode").fetchone()[0])
+
+    def test_empty_and_fully_downgraded_databases_are_accepted(self) -> None:
+        sqlite3.connect(self.path).close()  # empty file
+        store = self.open()
+        store.close()
+        from x_advisor.migrations import migrate
+
+        raw = sqlite3.connect(self.path, isolation_level=None)
+        migrate(raw, target=0, allow_data_loss=True)
+        raw.close()  # only the schema_migrations log table remains at version 0
+        self.assertEqual(LATEST_VERSION, self.open()._conn.execute("PRAGMA user_version").fetchone()[0])
+
+    def test_wal_switch_retries_busy_errors_until_the_timeout(self) -> None:
+        class Busy:
+            def __init__(self, failures: int, message: str = "database is locked") -> None:
+                self.failures, self.message, self.calls = failures, message, 0
+
+            def execute(self, statement: str) -> None:
+                self.calls += 1
+                if self.calls <= self.failures:
+                    raise sqlite3.OperationalError(self.message)
+
+        recovering = Busy(failures=3)
+        _enable_wal(recovering, 5.0)  # type: ignore[arg-type]
+        self.assertEqual(4, recovering.calls)
+
+        stuck = Busy(failures=10**9)
+        with self.assertRaisesRegex(sqlite3.OperationalError, "locked"):
+            _enable_wal(stuck, 0.1)  # type: ignore[arg-type]
+        self.assertGreater(stuck.calls, 1)
+
+        broken = Busy(failures=1, message="disk I/O error")
+        with self.assertRaisesRegex(sqlite3.OperationalError, "disk I/O"):
+            _enable_wal(broken, 5.0)  # type: ignore[arg-type]
+        self.assertEqual(1, broken.calls)
+
+    def test_many_processes_can_open_a_brand_new_database_at_once(self) -> None:
+        """Smoke test with real processes; it is probabilistic, the retry logic is tested above."""
+        script = (
+            "import sys, time, pathlib\n"
+            "from x_advisor.sqlite_store import SqliteStore\n"
+            "db, go = sys.argv[1], pathlib.Path(sys.argv[2])\n"
+            "deadline = time.monotonic() + 20\n"
+            "while not go.exists() and time.monotonic() < deadline:\n"
+            "    time.sleep(0.001)\n"
+            "SqliteStore(db).close()\n"
+        )
+        env = {**os.environ, "PYTHONPATH": str(Path(x_advisor.__file__).resolve().parent.parent)}
+        failures: list[str] = []
+        for round_number in range(3):
+            db = self.path.with_name(f"fresh-{round_number}.sqlite3")
+            go = self.path.with_name(f"go-{round_number}")
+            procs = [
+                subprocess.Popen(
+                    [sys.executable, "-c", script, str(db), str(go)],
+                    env=env,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                )
+                for _ in range(10)
+            ]
+            go.touch()
+            for proc in procs:
+                _, stderr = proc.communicate(timeout=60)
+                if proc.returncode != 0:
+                    failures.append(stderr.strip().splitlines()[-1] if stderr.strip() else "exit")
+        self.assertEqual([], failures)
 
     def test_old_sqlite_is_refused(self) -> None:
         with mock.patch.object(sqlite3, "sqlite_version_info", (3, 36, 0)), self.assertRaises(MigrationError):

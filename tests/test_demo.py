@@ -47,6 +47,16 @@ class DemoTests(unittest.TestCase):
         with SqliteStore(self.db) as store:
             self.assertEqual(frozenset({"customer-tenant"}), store.tenant_ids())
 
+    def test_sqlite_demo_leaves_a_foreign_database_untouched(self) -> None:
+        with contextlib.closing(sqlite3.connect(self.db)) as conn:
+            conn.execute("CREATE TABLE invoices (id INTEGER PRIMARY KEY)")
+        with self.assertRaisesRegex(RuntimeError, "other tables"):
+            run_demo(db_path=self.db)
+        with contextlib.closing(sqlite3.connect(self.db)) as conn:
+            names = {row[0] for row in conn.execute("SELECT name FROM sqlite_master")}
+            self.assertEqual({"invoices"}, names)
+            self.assertEqual(0, conn.execute("PRAGMA user_version").fetchone()[0])
+
     def test_cli_db_option_and_error_exit(self) -> None:
         out = io.StringIO()
         with contextlib.redirect_stdout(out):

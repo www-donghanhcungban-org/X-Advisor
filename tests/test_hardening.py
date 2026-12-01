@@ -36,9 +36,7 @@ class OkSender:
 
 class HardeningTests(unittest.TestCase):
     def setUp(self):
-        self.key = ConversationKey(
-            "tenant-a", "mock", "account-a", "chat-a", "customer-a"
-        )
+        self.key = ConversationKey("tenant-a", "mock", "account-a", "chat-a", "customer-a")
         self.advisor = InMemoryAdvisor()
         self.advisor.set_kill_switch(False)
         self.advisor.receive(InboundEvent(self.key, "e1", "Xin chào"))
@@ -94,9 +92,7 @@ class HardeningTests(unittest.TestCase):
         self.approve(blocked)
         self.assertEqual(
             DraftState.SENT,
-            self.advisor.send(
-                blocked.draft_id, sender, expected_recipient=self.key
-            ).state,
+            self.advisor.send(blocked.draft_id, sender, expected_recipient=self.key).state,
         )
         self.assertEqual(1, len(sender.messages))
 
@@ -110,9 +106,7 @@ class HardeningTests(unittest.TestCase):
                 operator_id="operator-a",
                 evidence="Thấy trên kênh",
             )
-        self.assertEqual(
-            DraftState.DELIVERY_UNKNOWN, self.advisor.get_draft(unknown.draft_id).state
-        )
+        self.assertEqual(DraftState.DELIVERY_UNKNOWN, self.advisor.get_draft(unknown.draft_id).state)
         resolved = self.advisor.resolve_delivery(
             unknown.draft_id,
             outcome=DeliveryOutcome.SENT,
@@ -161,6 +155,37 @@ class HardeningTests(unittest.TestCase):
                 evidence="x",
             )
 
+    def test_operator_resolution_during_send_is_never_overwritten_by_the_late_result(self):
+        advisor = self.advisor
+        cases = (
+            (DeliveryOutcome.NOT_SENT, None, SendReceipt("late-1"), DraftState.FAILED, "confirmed_not_sent"),
+            (DeliveryOutcome.SENT, "msg-9", DeliveryUncertainError("late"), DraftState.SENT, None),
+        )
+        for index, (outcome, message_id, late, expected_state, expected_reason) in enumerate(cases):
+            with self.subTest(outcome=outcome):
+                self.advisor.receive(InboundEvent(self.key, f"case-{index}", "tin mới"))
+                draft = self.approve(self.draft(f"Nội dung {index}"))
+
+                class ResolvingSender:
+                    def send(self, message, _draft=draft, _outcome=outcome, _id=message_id, _late=late):
+                        advisor.resolve_delivery(
+                            _draft.draft_id,
+                            outcome=_outcome,
+                            operator_id="operator-b",
+                            evidence="đối soát trong lúc gửi",
+                            provider_message_id=_id,
+                        )
+                        if isinstance(_late, Exception):
+                            raise _late
+                        return _late
+
+                with self.assertRaisesRegex(PolicyViolation, "delivery_resolved_during_send"):
+                    advisor.send(draft.draft_id, ResolvingSender(), expected_recipient=self.key)
+                final = advisor.get_draft(draft.draft_id)
+                self.assertEqual(expected_state, final.state)
+                self.assertEqual(expected_reason, final.failure_reason)
+                self.assertEqual("operator-b", final.resolution.operator_id)
+
     def test_resolve_cannot_touch_unsent_or_sent_drafts(self):
         draft = self.approve(self.draft())
         with self.assertRaisesRegex(PolicyViolation, "delivery_not_unresolved"):
@@ -171,9 +196,7 @@ class HardeningTests(unittest.TestCase):
                 evidence="x",
                 provider_message_id="m",
             )
-        self.assertEqual(
-            DraftState.APPROVED, self.advisor.get_draft(draft.draft_id).state
-        )
+        self.assertEqual(DraftState.APPROVED, self.advisor.get_draft(draft.draft_id).state)
 
     # --- provenance --------------------------------------------------------
 
@@ -183,9 +206,7 @@ class HardeningTests(unittest.TestCase):
         revised = self.advisor.revise_draft(draft.draft_id, "Sửa", expected_revision=1)
         self.assertEqual(provenance, revised.provenance)
         approved = self.approve(revised)
-        sent = self.advisor.send(
-            approved.draft_id, OkSender(), expected_recipient=self.key
-        )
+        sent = self.advisor.send(approved.draft_id, OkSender(), expected_recipient=self.key)
         self.assertEqual(provenance, sent.provenance)
 
     def test_provenance_from_another_tenant_is_rejected(self):
@@ -204,22 +225,16 @@ class HardeningTests(unittest.TestCase):
         self.assertEqual("stale_conversation", cancelled.failure_reason)
         self.assertEqual(approved.approval, cancelled.approval)
         with self.assertRaisesRegex(PolicyViolation, "stale_conversation"):
-            self.advisor.send(
-                approved.draft_id, OkSender(), expected_recipient=self.key
-            )
+            self.advisor.send(approved.draft_id, OkSender(), expected_recipient=self.key)
 
     def test_cancel_reasons_distinguish_takeover_and_kill_switch(self):
         first = self.draft("A")
         self.advisor.takeover(self.key)
-        self.assertEqual(
-            "human_takeover", self.advisor.get_draft(first.draft_id).failure_reason
-        )
+        self.assertEqual("human_takeover", self.advisor.get_draft(first.draft_id).failure_reason)
         self.advisor.resume(self.key)
         second = self.draft("B")
         self.advisor.set_kill_switch(True)
-        self.assertEqual(
-            "kill_switch", self.advisor.get_draft(second.draft_id).failure_reason
-        )
+        self.assertEqual("kill_switch", self.advisor.get_draft(second.draft_id).failure_reason)
 
     # --- human ownership ------------------------------------------------------
 
@@ -249,9 +264,7 @@ class HardeningTests(unittest.TestCase):
             lambda: self.advisor.takeover(other),
             lambda: self.advisor.resume(other),
             lambda: self.advisor.get_conversation(other),
-            lambda: self.advisor.create_draft(
-                other, "x", expected_conversation_version=0
-            ),
+            lambda: self.advisor.create_draft(other, "x", expected_conversation_version=0),
         ):
             with self.assertRaises(UnknownConversationError):
                 action()
