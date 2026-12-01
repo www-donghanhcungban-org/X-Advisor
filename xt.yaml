@@ -79,7 +79,7 @@ release_artifacts: "" # artifact ứng viên, cách nhau bởi khoảng trắng 
 # Adapter đọc artifact tại $XT_DEPLOY_ARTIFACT_ROOT/<tên trong XT_DEPLOY_ARTIFACTS> khi deploy/rollback. Lệnh digest hỏi bản đang chạy.
 release_approval_days: "" # hạn chữ ký GO-NO-GO §5 để `promotion: approved` (mặc định 30 ngày)
 # release_signoff_scale: M # Trần mặc định S. M/L cần bằng chứng máy và quyền ở nhánh chính.
-release_signoff: "" # agent = agent ký §5 GO-NO-GO bằng `xt.py release-sign` khi release-check không FAIL và chỉ còn chữ ký (ADR-0074); trống/human = người ký. Có hiệu lực khi cả cây lẫn bản đã commit ở nhánh chính khai; PR đổi khoá luôn người merge
+release_signoff: agent # agent = agent ký §5 GO-NO-GO bằng `xt.py release-sign` khi release-check không FAIL và chỉ còn chữ ký (ADR-0074); trống/human = người ký. Có hiệu lực khi cả cây lẫn bản đã commit ở nhánh chính khai; PR đổi khoá luôn người merge
 preview: "" # cách chạy thử bản trình người duyệt (`xt.py stage submit` ghi lại — ADR-0058); vd npm run preview
 preview_smoke: "" # Gate bản trình: `stage submit` chạy (qua guard), exit ≠ 0 → không trình (D-247); vd npm run build && npx playwright test smoke
 # stage_approval_max: 2 # Trần mặc định 1. Mức 2/3 cần nghiệm thu đã khoá và receipt dev.

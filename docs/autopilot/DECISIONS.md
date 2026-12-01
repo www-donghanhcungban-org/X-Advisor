@@ -64,3 +64,10 @@
 - Chọn: Giữ release-please (tag và CHANGELOG do PR phát hành), không thêm VERSION
 - Lý do (tiêu chí chất lượng cuối): Giữ đường lùi và một nguồn phiên bản: release-please đã cấu hình (D-005), thêm VERSION tạo hai cơ chế cắt bản có thể lệch nhau; GO-NO-GO vẫn nằm ở docs/ops/GO-NO-GO.md cho người ký.
 - Đường lùi: Thêm VERSION=0.2.0 ở gốc, đổi tiêu đề GO-NO-GO khớp, tắt workflow release-please
+
+### D-010 · 2026-12-01T22:54:50+00:00 · Ai ký §5 GO-NO-GO của X-Advisor?
+
+- Phương án: (1) Người ký (release_signoff trống) · (2) Agent ký bằng release-sign khi release-check không FAIL (ADR-0074)
+- Chọn: Agent ký bằng release-sign khi release-check không FAIL (ADR-0074)
+- Lý do (tiêu chí chất lượng cuối): Chủ dự án chỉ định rõ 2026-12-02: theo ADR-0074, đạt thì agent ký. Đường lùi giữ nguyên: máy vẫn đòi mọi BLOCKER PASS, guard chặn ký ngoài dạng cho phép, PR đổi khoá do người merge.
+- Đường lùi: Đặt release_signoff về chuỗi rỗng trong xt.yaml; chữ ký đã ký vẫn nằm trong GO-NO-GO để người xem lại
