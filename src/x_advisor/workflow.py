@@ -213,6 +213,9 @@ class Advisor:
         If an operator reconciled the
         draft while the sender ran, the operator's record is kept and
         ``PolicyViolation("delivery_resolved_during_send")`` reports the late result.
+        The one exception is a late success after the operator recorded ``NOT_SENT``:
+        the draft becomes ``delivery_unknown`` with the provider message ID attached,
+        which holds the conversation until the operator reconciles it again.
         """
         with self._store.transaction():
             draft = self.get_draft(draft_id)
@@ -255,13 +258,30 @@ class Advisor:
                 state=DraftState.SENT,
                 provider_message_id=receipt.provider_message_id,
             )
+        resolved_during_send = False
         with self._store.transaction():
             # Compare-and-set: an operator may have reconciled this draft while the
             # sender was running. Never overwrite that record with a late result.
             current = self.get_draft(draft_id)
-            if current.state is not DraftState.SENDING:
-                raise PolicyViolation("delivery_resolved_during_send")
-            self._store.put_draft(result)
+            if current.state is DraftState.SENDING:
+                self._store.put_draft(result)
+            else:
+                resolved_during_send = True
+                if result.state is DraftState.SENT and current.failure_reason == "confirmed_not_sent":
+                    # The provider accepted a message the operator recorded as not sent. Keep the
+                    # provider's evidence and hold the conversation until the operator reconciles
+                    # again, so a replacement draft cannot reach the customer twice.
+                    self._store.put_draft(
+                        replace(
+                            current,
+                            state=DraftState.DELIVERY_UNKNOWN,
+                            failure_reason="late_receipt_after_resolution",
+                            provider_message_id=result.provider_message_id,
+                        ),
+                    )
+        # Raised after the transaction closes so the record written above is committed.
+        if resolved_during_send:
+            raise PolicyViolation("delivery_resolved_during_send")
         return result
 
     def resolve_delivery(

@@ -19,6 +19,8 @@
 - `send` ghi kết quả theo compare-and-set để không đè bản đối soát của người vận hành.
 
 ### Fixed
+- `revise_draft` và `resolve_delivery` nhận thêm `expected_recipient` bắt buộc (đổi chữ ký công khai) và từ chối `recipient_mismatch`, nên người vận hành hội thoại này không sửa được nháp hay nhả trạng thái giữ của hội thoại khác (AUD-SEC-001).
+- Biên nhận đến muộn sau khi người vận hành chốt `NOT_SENT` không còn bị mất: nháp chuyển `delivery_unknown` kèm `provider_message_id` và hội thoại tiếp tục bị giữ cho tới khi đối soát lại, nên khách không nhận tin trùng (AUD-CODE-001).
 - sdist không còn chứa thư mục `tests/` (thêm `MANIFEST.in`); CI kiểm nội dung sdist và wheel.
 - `PolicyViolation` có tài liệu; mở cơ sở dữ liệu đã ở đúng phiên bản schema không còn chiếm khóa ghi.
 - Mở đồng thời một cơ sở dữ liệu SQLite mới từ nhiều tiến trình không còn lỗi `database is locked`; cơ sở dữ liệu lạ bị từ chối thay vì bị ghi đè schema.

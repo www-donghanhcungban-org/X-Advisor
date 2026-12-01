@@ -163,12 +163,48 @@ class HardeningTests(unittest.TestCase):
                 expected_recipient=self.key,
             )
 
+    def test_late_receipt_is_kept_and_conversation_stays_held(self):
+        advisor = self.advisor
+        advisor.receive(InboundEvent(self.key, "late-receipt", "tin mới"))
+        draft = self.approve(self.draft("Nội dung gửi muộn"))
+
+        class ResolvingSender:
+            def send(self, message):
+                advisor.resolve_delivery(
+                    draft.draft_id,
+                    outcome=DeliveryOutcome.NOT_SENT,
+                    operator_id="operator-b",
+                    evidence="kênh chưa thấy tin",
+                    expected_recipient=draft.key,
+                )
+                return SendReceipt("REAL-PROVIDER-ID-123")
+
+        with self.assertRaisesRegex(PolicyViolation, "delivery_resolved_during_send"):
+            advisor.send(draft.draft_id, ResolvingSender(), expected_recipient=self.key)
+        final = advisor.get_draft(draft.draft_id)
+        # The provider accepted the message after the operator said it was not sent: keep the evidence
+        # and keep holding the conversation until the operator reconciles again.
+        self.assertEqual("REAL-PROVIDER-ID-123", final.provider_message_id)
+        self.assertIs(DraftState.DELIVERY_UNKNOWN, final.state)
+        self.assertEqual("late_receipt_after_resolution", final.failure_reason)
+        self.assertTrue(self.advisor._store.has_unresolved_delivery(self.key))
+        # A replacement draft cannot even be approved while the hold stays, so the customer cannot
+        # receive the same answer twice.
+        with self.assertRaisesRegex(PolicyViolation, "unresolved_delivery"):
+            self.approve(self.draft("Một nháp khác"))
+        advisor.resolve_delivery(
+            draft.draft_id,
+            outcome=DeliveryOutcome.SENT,
+            operator_id="operator-b",
+            evidence="đối chiếu id nhà cung cấp",
+            provider_message_id=final.provider_message_id,
+            expected_recipient=self.key,
+        )
+        self.assertIs(DraftState.SENT, advisor.get_draft(draft.draft_id).state)
+
     def test_operator_resolution_during_send_is_never_overwritten_by_the_late_result(self):
         advisor = self.advisor
-        cases = (
-            (DeliveryOutcome.NOT_SENT, None, SendReceipt("late-1"), DraftState.FAILED, "confirmed_not_sent"),
-            (DeliveryOutcome.SENT, "msg-9", DeliveryUncertainError("late"), DraftState.SENT, None),
-        )
+        cases = ((DeliveryOutcome.SENT, "msg-9", DeliveryUncertainError("late"), DraftState.SENT, None),)
         for index, (outcome, message_id, late, expected_state, expected_reason) in enumerate(cases):
             with self.subTest(outcome=outcome):
                 self.advisor.receive(InboundEvent(self.key, f"case-{index}", "tin mới"))
