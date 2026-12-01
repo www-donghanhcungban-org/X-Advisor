@@ -6,19 +6,19 @@
 
 | # | Mã | Nhóm | Trạng thái | SHA | Ngày | Ghi chú |
 |---|---|---|---|---|---|---|
-| 1 | ARCH | Kiến trúc & ranh giới | đã quét | 9d6854e53601cd2737f5c386f095ab32257ae282 | 2026-12-01 | Ranh giới import sạch (đo bằng grep); lint-imports chưa cài |
-| 2 | SEC | Bảo mật | đã quét | 9d6854e53601cd2737f5c386f095ab32257ae282 | 2026-12-01 | gitleaks toàn lịch sử sạch; semgrep, osv-scanner, bandit chưa cài (chưa biết) |
-| 3 | CODE | Chất lượng mã | đã quét | 9d6854e53601cd2737f5c386f095ab32257ae282 | 2026-12-01 | ruff và mypy xanh trong gate-fast; vulture, jscpd chưa cài |
-| 4 | TEST | Kiểm thử | đã quét | 9d6854e53601cd2737f5c386f095ab32257ae282 | 2026-12-01 | Coverage 96% có branch; mutation 4 chốt đều có test đỏ |
-| 5 | PERF | Hiệu năng | rút gọn | 9d6854e53601cd2737f5c386f095ab32257ae282 | 2026-12-01 | Chỉ đo thời gian suite (khoảng 1 giây) và demo; không có benchmark, k6 chưa cài |
+| 1 | ARCH | Kiến trúc & ranh giới | đã quét | add69d19430b85b4486ace967846a60670db9d10 | 2026-12-01 | Ranh giới import sạch (đo bằng grep); lint-imports chưa cài |
+| 2 | SEC | Bảo mật | đã quét | add69d19430b85b4486ace967846a60670db9d10 | 2026-12-01 | gitleaks toàn lịch sử sạch; semgrep, osv-scanner, bandit chưa cài (chưa biết) |
+| 3 | CODE | Chất lượng mã | đã quét | add69d19430b85b4486ace967846a60670db9d10 | 2026-12-01 | ruff và mypy xanh trong gate-fast; vulture, jscpd chưa cài |
+| 4 | TEST | Kiểm thử | đã quét | add69d19430b85b4486ace967846a60670db9d10 | 2026-12-01 | Coverage 96% có branch; mutation 4 chốt đều có test đỏ |
+| 5 | PERF | Hiệu năng | rút gọn | add69d19430b85b4486ace967846a60670db9d10 | 2026-12-01 | Chỉ đo thời gian suite (khoảng 1 giây) và demo; không có benchmark, k6 chưa cài |
 | 6 | A11Y | A11y & UX | N/A | | | Không có UI (không có html, tsx, vue, css, android, ios) |
-| 7 | DEP | Phụ thuộc | đã quét | 9d6854e53601cd2737f5c386f095ab32257ae282 | 2026-12-01 | Runtime không có phụ thuộc; công cụ dev xem AUD-DEP-001; pip-audit chưa chạy |
-| 8 | CI | CI/CD | đã quét | 9d6854e53601cd2737f5c386f095ab32257ae282 | 2026-12-01 | actionlint, zizmor chưa cài; reviewer đọc tay quyền và ghim SHA |
-| 9 | DOC | Tài liệu | đã quét | 9d6854e53601cd2737f5c386f095ab32257ae282 | 2026-12-01 | lychee chưa cài; liên kết ngoài kiểm bằng scheduled.yml |
-| 10 | DATA | Dữ liệu | đã quét | 9d6854e53601cd2737f5c386f095ab32257ae282 | 2026-12-01 | `audit plan` đánh N/A vì không có SQL; thực tế có SqliteStore và migrations.py nên quét; ghi nhận lỗi dò của plan |
-| 11 | CFG | Cấu hình & bí mật | đã quét | 9d6854e53601cd2737f5c386f095ab32257ae282 | 2026-12-01 | Nạp JSON deployment; fuzz 11 trường không lọt ngoại lệ |
-| 12 | XFEAT | Thống nhất chéo tính năng | đã quét | 9d6854e53601cd2737f5c386f095ab32257ae282 | 2026-12-01 | InMemoryStore và SqliteStore lệch ở chuỗi không mã hóa UTF-8 được |
-| 13 | HAR | Harness & quy trình agent | đã quét | 9d6854e53601cd2737f5c386f095ab32257ae282 | 2026-12-01 | `doctor` 0 lỗi, 1 cảnh báo sandbox |
+| 7 | DEP | Phụ thuộc | đã quét | add69d19430b85b4486ace967846a60670db9d10 | 2026-12-01 | Runtime không có phụ thuộc; công cụ dev xem AUD-DEP-001; pip-audit chưa chạy |
+| 8 | CI | CI/CD | đã quét | add69d19430b85b4486ace967846a60670db9d10 | 2026-12-01 | actionlint, zizmor chưa cài; reviewer đọc tay quyền và ghim SHA |
+| 9 | DOC | Tài liệu | đã quét | add69d19430b85b4486ace967846a60670db9d10 | 2026-12-01 | lychee chưa cài; liên kết ngoài kiểm bằng scheduled.yml |
+| 10 | DATA | Dữ liệu | đã quét | add69d19430b85b4486ace967846a60670db9d10 | 2026-12-01 | `audit plan` đánh N/A vì không có SQL; thực tế có SqliteStore và migrations.py nên quét; ghi nhận lỗi dò của plan |
+| 11 | CFG | Cấu hình & bí mật | đã quét | add69d19430b85b4486ace967846a60670db9d10 | 2026-12-01 | Nạp JSON deployment; fuzz 11 trường không lọt ngoại lệ |
+| 12 | XFEAT | Thống nhất chéo tính năng | đã quét | add69d19430b85b4486ace967846a60670db9d10 | 2026-12-01 | InMemoryStore và SqliteStore lệch ở chuỗi không mã hóa UTF-8 được |
+| 13 | HAR | Harness & quy trình agent | đã quét | add69d19430b85b4486ace967846a60670db9d10 | 2026-12-01 | `doctor` 0 lỗi, 1 cảnh báo sandbox |
 
 ## Phát hiện
 
@@ -26,7 +26,7 @@
 |---|---|---|---|---|---|---|
 | AUD-SEC-001 | 🟠 | đã sửa | `revise_draft` và `resolve_delivery` không ràng người nhận hay tenant như `approve` và `send`: sửa được nháp và nhả trạng thái giữ do gửi chưa rõ của hội thoại khác | đo được: `workflow.py:107-123,264-287`; script tái hiện trên cả hai store, `send` với người nhận sai bị `recipient_mismatch` còn `revise_draft` và `resolve_delivery` thì qua | `PYTHONPATH=src python3 -m unittest discover -s tests -k test_revise_and_resolve_require_the_expected_recipient` | Xác minh đối kháng: tái hiện được (reviewer-alt, Opus 5.5 high). Tác động suy luận: lõi chưa có xác thực; đã sửa #14 |
 | AUD-CODE-001 | 🟠 | đã sửa | Người vận hành chốt `NOT_SENT` đúng lúc sender đang gửi thì biên nhận muộn bị mất, hội thoại nhả giữ, và nháp khác gửi tiếp nên khách nhận hai tin | đo được: `workflow.py:255-261,286`; trên cả hai store `PolicyViolation('delivery_resolved_during_send')` chỉ mang `reason`, nháp ở `failed/confirmed_not_sent`, `provider_message_id` không được lưu | `PYTHONPATH=src python3 -m unittest discover -s tests -k test_late_receipt_is_kept_and_conversation_stays_held` | Xác minh đối kháng: tái hiện được. Test `test_hardening.py:158` đang khóa hành vi hiện tại mà không kiểm biên nhận; đã sửa #14 |
-| AUD-XFEAT-001 | 🟠 | mở | Đường phát hành hỏng: Actions không được tạo PR, nhánh release-please đã bị đẩy với đề xuất 0.2.0 chèn trên `[Unreleased]` làm test changelog đỏ, và `--version` viết cứng | đo được: `gh api repos/www-donghanhcungban-org/X-Advisor/actions/permissions/workflow` → `can_approve_pull_request_reviews:false`; log lần chạy 46635376947 có lỗi tạo PR; `__main__.py:153` | `PYTHONPATH=src python3 -m unittest tests.test_release_config` | phần mã (`--version`, test changelog) đã sửa #14; còn mở: chủ repo bật quyền Actions tạo PR và dọn nhánh release-please cũ |
+| AUD-XFEAT-001 | 🟠 | đã sửa | Đường phát hành hỏng: Actions không được tạo PR, nhánh release-please đã bị đẩy với đề xuất 0.2.0 chèn trên `[Unreleased]` làm test changelog đỏ, và `--version` viết cứng | đo được: `gh api repos/www-donghanhcungban-org/X-Advisor/actions/permissions/workflow` → `can_approve_pull_request_reviews:false`; log lần chạy 46635376947 có lỗi tạo PR; `__main__.py:153` | `PYTHONPATH=src python3 -m unittest tests.test_release_config` | phần mã (`--version`, test changelog) đã sửa #14; quyền Actions tạo PR đã bật (`gh api repos/www-donghanhcungban-org/X-Advisor/actions/permissions/workflow --jq .can_approve_pull_request_reviews` → true), workflow Release PR xanh và đã mở PR phát hành (#17, #19; đóng để không chặn PR sửa mã, release-please tạo lại khi cần); đã sửa #14, add69d1 |
 | AUD-DATA-001 | 🟠 | đã sửa | `SqliteStore` bật WAL trước khi kiểm schema nên DB lạ hoặc quá mới vẫn bị đổi journal mode; tệp lạ có `user_version` từ 1 trở lên vẫn được mở | đo được: `sqlite_store.py:145-157,186-190`; hai reviewer cùng tái hiện: `user_version=7` bị từ chối nhưng journal `delete` thành `wal` | `PYTHONPATH=src python3 -m unittest discover -s tests` | Hai reviewer độc lập cùng thấy (SEC và DATA); đã sửa #14 |
 | AUD-CODE-002 | 🟢 | đã sửa | Hai nháp cùng bản hội thoại đều gửi được, khách nhận hai tin, version không tăng | đo được: reviewer ARCH/CODE; test `test_second_approved_draft_is_cancelled_when_first_is_sent` | `PYTHONPATH=src python3 -m unittest tests.test_workflow` | Quyết định: một tin gửi được trên mỗi bản hội thoại; `send` huỷ các nháp còn lại (`superseded_by_send`) và tăng version (D-008); #16 sửa dở (thiếu nháp tạo trong lúc gửi), #20 đóng hẳn, test `test_draft_created_while_sender_runs_cannot_be_sent` |
 | AUD-CODE-003 | 🟠 | đã sửa | Chuỗi chứa surrogate lẻ: `InMemoryStore` nhận, `SqliteStore` ném `UnicodeEncodeError`; hai store không cùng contract | đo được: reviewer ARCH/CODE, `domain.py:10-20`, `sqlite_store.py:278,293` | `PYTHONPATH=src python3 -m unittest discover -s tests` | Một reviewer tìm, phiên chính chưa tái hiện lại; Gate là test contract sẽ thêm cho cả hai store; đã sửa #14 |
