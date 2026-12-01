@@ -124,7 +124,9 @@ def migrate(
     goal = latest if target is None else target
     if not 0 <= goal <= latest:
         raise MigrationError(f"target version {goal} is outside 0..{latest}")
-    if conn.isolation_level is not None or conn.in_transaction:
+    # Python 3.12+ also offers ``autocommit=True``, where ``isolation_level`` stays at its default.
+    autocommit = conn.isolation_level is None or getattr(conn, "autocommit", None) is True
+    if not autocommit or conn.in_transaction:
         raise MigrationError("connection must be in autocommit mode outside a transaction")
     # Foreign keys cannot be toggled inside a transaction, so set them first.
     conn.execute("PRAGMA foreign_keys = ON")
