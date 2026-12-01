@@ -13,7 +13,10 @@ def require_text(value: str, field: str) -> None:
 
 
 def normalize_text(value: str) -> str:
-    """NFC only (composed Vietnamese letters). Never NFKC: it also rewrites compatibility characters."""
+    """NFC only (composed Vietnamese letters). Never NFKC, which also folds ligatures and width variants.
+
+    NFC still rewrites singleton canonical equivalents (for example U+2126 OHM SIGN becomes U+03A9).
+    """
     return unicodedata.normalize("NFC", value)
 
 

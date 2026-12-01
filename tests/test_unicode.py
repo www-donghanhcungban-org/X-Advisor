@@ -14,7 +14,7 @@ from x_advisor import (
     InMemoryAdvisor,
     SendReceipt,
 )
-from x_advisor.domain import content_digest, normalize_text
+from x_advisor.domain import Approval, Conversation, Draft, DraftState, content_digest, normalize_text
 from x_advisor.sqlite_store import SqliteStore
 
 NFC = "Tiếng Việt: Nguyễn Thị Hương, đường Lê Lợi — 100% ✓ 🇻🇳"
@@ -36,9 +36,13 @@ class NormalizationTests(unittest.TestCase):
         self.assertEqual(NFC, normalize_text(NFD))
         self.assertEqual(NFC, normalize_text(NFC))  # idempotent
 
-    def test_only_nfc_is_applied_compatibility_characters_are_kept(self) -> None:
+    def test_only_nfc_is_applied_ligatures_and_width_variants_are_kept(self) -> None:
         text = "ﬁle ① ｆｕｌｌ"  # ligature, circled digit, fullwidth letters: NFKC would rewrite these
         self.assertEqual(text, normalize_text(text))
+
+    def test_nfc_still_rewrites_singleton_canonical_equivalents(self) -> None:
+        self.assertEqual("Ω", normalize_text("Ω"))  # OHM SIGN -> GREEK CAPITAL OMEGA
+        self.assertEqual("Å", normalize_text("Å"))  # ANGSTROM SIGN -> A WITH RING ABOVE
 
 
 class BoundaryTests(unittest.TestCase):
@@ -105,6 +109,29 @@ class BoundaryTests(unittest.TestCase):
         composed = ConversationKey("t", "c", "a", "chat-é", "u")
         decomposed = ConversationKey("t", "c", "a", unicodedata.normalize("NFD", "chat-é"), "u")
         self.assertNotEqual(composed, decomposed)
+
+    def test_rows_written_before_normalization_are_read_as_nfc_and_approved_drafts_still_send(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "legacy.sqlite3"
+            with SqliteStore(path) as store:
+                store.put_conversation(Conversation(self.key, version=1))
+                # Written directly, as an older version without normalization would have stored it.
+                store._conn.execute(
+                    "INSERT INTO events (tenant_id, channel, channel_account_id, conversation_id, "
+                    "customer_id, event_id, text) VALUES (?, ?, ?, ?, ?, 'legacy', ?)",
+                    (*(getattr(self.key, name) for name in self.key.__dataclass_fields__), NFD),
+                )
+                approval = Approval("d1", 1, self.key, 1, content_digest(NFD), "operator-a")
+                store.put_draft(Draft("d1", self.key, NFD, 1, state=DraftState.APPROVED, approval=approval))
+                advisor = Advisor(store)
+                advisor.set_kill_switch(False)
+                # The event reads back as NFC and its NFD replay is a duplicate, not a conflict.
+                self.assertEqual([NFC], [e.text for e in advisor.get_conversation(self.key).events])
+                self.assertFalse(advisor.receive(InboundEvent(self.key, "legacy", NFD)))
+                # The draft was approved on its stored NFD bytes; that exact content is what is sent.
+                sender = CapturingSender()
+                advisor.send("d1", sender, expected_recipient=self.key)
+                self.assertEqual([NFD], sender.messages)
 
     def test_sqlite_round_trip_keeps_vietnamese_text_exactly_and_dedupes_across_spellings(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

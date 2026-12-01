@@ -34,6 +34,13 @@ class CiConfigTests(unittest.TestCase):
             with self.subTest(ref=ref):
                 self.assertRegex(ref, r"@[0-9a-f]{40}$")
 
+    def test_untrusted_github_context_never_reaches_a_shell_command_directly(self) -> None:
+        # Branch names are attacker-controllable text: pass them through env, never into `run:` text.
+        for line in CI.splitlines():
+            if line.strip().startswith("run:"):
+                self.assertNotIn("${{", line)
+        self.assertIn("BASE_REF: ${{ github.base_ref }}", CI)
+
     def test_workflow_has_least_privilege_and_never_ignores_failures(self) -> None:
         self.assertRegex(CI, r"(?m)^permissions:\n  contents: read$")
         self.assertNotIn("continue-on-error", CI)

@@ -39,7 +39,9 @@ jobs:
           python -m mypy src
       - name: Conventional Commits on the pull request
         if: github.event_name == 'pull_request'
-        run: python .github/scripts/check_commits.py "origin/${{ github.base_ref }}..HEAD"
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: python .github/scripts/check_commits.py "origin/$BASE_REF..HEAD"
       - name: Internal documentation links
         # The framework script requires CPython 3.13 or newer.
         if: matrix.python-version == '3.13'

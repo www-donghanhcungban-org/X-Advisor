@@ -1,6 +1,7 @@
 """Machine checks for repository hygiene files (blueprint BASE-REPO/BASE-DATA/BASE-DEP/BASE-SEC)."""
 
 import re
+import subprocess
 import tomllib
 import unittest
 from pathlib import Path
@@ -91,8 +92,18 @@ class RepoHygieneTests(unittest.TestCase):
         self.assertGreaterEqual(tuple(int(part) for part in pinned.split(".")), floor)
 
     def test_no_environment_files_with_values_are_committed(self) -> None:
-        env_files = [p.name for p in ROOT.iterdir() if p.name.startswith(".env") and p.name != ".env.example"]
+        # Look at what is tracked (any depth); a gitignored local .env must not fail the test.
+        tracked = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=False)
+        if tracked.returncode == 0 and tracked.stdout:
+            names = [Path(line).name for line in tracked.stdout.splitlines()]
+        else:  # not a git checkout (for example the README smoke copy): scan the tree
+            names = [p.name for p in text_files()]
+        env_files = [n for n in names if n.startswith(".env") and n != ".env.example"]
         self.assertEqual([], env_files)
+
+    def test_dependabot_commits_follow_conventional_commits(self) -> None:
+        config = (ROOT / ".github" / "dependabot.yml").read_text(encoding="utf-8")
+        self.assertEqual(2, len(re.findall(r'(?m)^\s+prefix: "(chore|ci|build)"$', config)))
 
     def test_readme_has_the_required_sections_and_documents_every_cli_option(self) -> None:
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
