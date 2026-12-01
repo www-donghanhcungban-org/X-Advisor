@@ -72,10 +72,15 @@ class HardeningTests(unittest.TestCase):
     def test_text_that_cannot_be_stored_or_shown_is_rejected_at_the_boundary(self):
         for bad in ("a\ud800b", "​‌", "tr\x00ước"):
             with self.subTest(text=repr(bad)):
+                # The rule applies when text enters the workflow, not when a stored record is rebuilt.
                 with self.assertRaises(ValueError):
-                    InboundEvent(self.key, "e-bad", bad)
+                    self.advisor.receive(InboundEvent(self.key, "e-bad", bad))
                 with self.assertRaises(ValueError):
                     self.draft(bad)
+        bad_key = ConversationKey("tenant-a", "mock", "account-a", "​", "customer-a")
+        with self.assertRaises(ValueError):
+            self.advisor.receive(InboundEvent(bad_key, "e-key", "xin chào"))
+        self.assertEqual(1, self.version())  # nothing was recorded for the rejected input
         # Ordinary text with a zero-width joiner or a newline is still fine.
         self.assertEqual("a\nb", self.draft("a\nb").content)
         self.assertEqual("a‍b", self.draft("a‍b").content)
@@ -242,6 +247,50 @@ class HardeningTests(unittest.TestCase):
             expected_recipient=self.key,
         )
         self.assertIs(DraftState.SENT, advisor.get_draft(draft.draft_id).state)
+
+    def test_a_draft_approved_during_the_send_cannot_follow_a_late_receipt(self):
+        # Review of PR 14: D2 approved while D1 was still sending used to survive the late receipt.
+        advisor = self.advisor
+        advisor.receive(InboundEvent(self.key, "late-window", "tin mới"))
+        first = self.approve(self.draft("Nội dung một"))
+        holder = {}
+
+        class ResolvingSender:
+            def send(self, message):
+                advisor.resolve_delivery(
+                    first.draft_id,
+                    outcome=DeliveryOutcome.NOT_SENT,
+                    operator_id="operator-b",
+                    evidence="kênh chưa thấy tin",
+                    expected_recipient=first.key,
+                )
+                # The conversation is not held now, so a replacement can be drafted and approved.
+                version = advisor.get_conversation(first.key).version
+                second = advisor.create_draft(
+                    first.key, "Nội dung hai", expected_conversation_version=version
+                )
+                holder["second"] = advisor.approve(
+                    second.draft_id,
+                    "operator-b",
+                    expected_revision=second.revision,
+                    expected_recipient=first.key,
+                )
+                return SendReceipt("PROV-1")
+
+        with self.assertRaisesRegex(PolicyViolation, "delivery_resolved_during_send"):
+            advisor.send(first.draft_id, ResolvingSender(), expected_recipient=self.key)
+        second = advisor.get_draft(holder["second"].draft_id)
+        self.assertIs(DraftState.CANCELLED, second.state)
+        advisor.resolve_delivery(
+            first.draft_id,
+            outcome=DeliveryOutcome.SENT,
+            operator_id="operator-b",
+            evidence="đối chiếu id nhà cung cấp",
+            provider_message_id="PROV-1",
+            expected_recipient=self.key,
+        )
+        with self.assertRaises(PolicyViolation):
+            advisor.send(second.draft_id, OkSender(), expected_recipient=self.key)
 
     def test_operator_resolution_during_send_is_never_overwritten_by_the_late_result(self):
         advisor = self.advisor

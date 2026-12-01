@@ -227,6 +227,30 @@ class SqliteStoreTests(unittest.TestCase):
         self.assertEqual(0, check.execute("PRAGMA user_version").fetchone()[0])
         self.assertEqual(mode_before, check.execute("PRAGMA journal_mode").fetchone()[0])
 
+    def test_records_written_before_the_stricter_text_rules_stay_readable(self) -> None:
+        # Review of PR 14: rows the previous version accepted (NUL in a message, a zero-width
+        # conversation ID) must not break takeover or the kill switch after an upgrade.
+        key = ConversationKey("tenant-a", "mock", "account-a", "chat-a", "customer-a")
+        store = self.open()
+        advisor = Advisor(store)
+        advisor.receive(InboundEvent(key, "e1", "xin chào"))
+        advisor.set_kill_switch(False)
+        store.close()
+        raw = sqlite3.connect(self.path, isolation_level=None)
+        raw.execute("PRAGMA foreign_keys = OFF")
+        raw.execute("UPDATE events SET text = ?", ("xin ch\x00ao",))
+        raw.execute("UPDATE conversations SET conversation_id = ?", ("​",))
+        raw.execute("UPDATE events SET conversation_id = ?", ("​",))
+        raw.close()
+        legacy = ConversationKey("tenant-a", "mock", "account-a", "​", "customer-a")
+        reopened_store = self.open()
+        reopened = Advisor(reopened_store)
+        reopened.takeover(legacy)
+        self.assertTrue(reopened.get_conversation(legacy).human_owned)
+        self.assertFalse(reopened_store.kill_switch())
+        reopened.set_kill_switch(True)
+        self.assertTrue(reopened_store.kill_switch())
+
     def test_foreign_database_with_a_schema_version_is_refused_before_any_change(self) -> None:
         # AUD-DATA-001: a stranger's file claiming version 1 (or a newer one) must not get WAL.
         for version, error in ((1, MigrationError), (LATEST_VERSION + 6, SchemaTooNewError)):
@@ -245,6 +269,28 @@ class SqliteStoreTests(unittest.TestCase):
                 self.assertEqual(version, check.execute("PRAGMA user_version").fetchone()[0])
                 names = {row[0] for row in check.execute("SELECT name FROM sqlite_master")}
                 self.assertEqual({"invoices"}, names)
+
+    def test_lookalike_and_negative_version_databases_are_refused_untouched(self) -> None:
+        # Review of PR 14: a lone schema_migrations table, or user_version -1, is not our database.
+        cases = {
+            "lookalike": ("CREATE TABLE schema_migrations (version INTEGER)", 1),
+            "negative": ("CREATE TABLE invoices (id INTEGER)", -1),
+        }
+        for name, (statement, version) in cases.items():
+            with self.subTest(case=name):
+                path = f"{self.path}.{name}"
+                raw = sqlite3.connect(path, isolation_level=None)
+                raw.execute(statement)
+                raw.execute(f"PRAGMA user_version = {version}")
+                raw.close()
+                with self.assertRaises(MigrationError):
+                    SqliteStore(path)
+                check = sqlite3.connect(path, isolation_level=None)
+                self.addCleanup(check.close)
+                self.assertEqual("delete", check.execute("PRAGMA journal_mode").fetchone()[0])
+                self.assertEqual(version, check.execute("PRAGMA user_version").fetchone()[0])
+                tables = {r[0] for r in check.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+                self.assertNotIn("conversations", tables)
 
     def test_empty_and_fully_downgraded_databases_are_accepted(self) -> None:
         sqlite3.connect(self.path).close()  # empty file

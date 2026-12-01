@@ -53,5 +53,8 @@
 | AUD-DOC-003 | 🟢 | đã sửa | `README.md:42` liệt kê database là việc tiếp theo trong khi SqliteStore đã có | suy luận: `README.md:37,42,100` |  | đã sửa #14 |
 | AUD-DOC-004 | 🟢 | đã sửa | `docs/autopilot/PLAN.md` viết kill switch mặc định tắt, README viết nút dừng gửi mặc định bật | đo được: `PLAN.md:10,52` |  | Mã an toàn; chỉ thuật ngữ ngược; đã sửa #14 |
 | AUD-DOC-005 | 🟢 | đã sửa | ADR-0001 có nguồn SQLite STRICT ghi chưa kiểm lại ngày | đo được: `docs/adr/0001-sqlite-sau-store-protocol.md:29` |  | đã sửa #14 |
+| AUD-CODE-008 | 🟢 | mở | Kết quả mơ hồ (ngoại lệ lạ, timeout) đến muộn sau khi người vận hành chốt `NOT_SENT` vẫn nhả giữ hội thoại, ngược nguyên tắc "chưa rõ thì giữ" | đo được: reviewer PR #14, `workflow.py` nhánh `delivery_resolved_during_send` | | Lựa chọn có ghi ở docstring; cần quyết định thiết kế |
+| AUD-CODE-009 | 🟢 | mở | Sau biên nhận muộn, `resolve_delivery(SENT)` ghi đè `resolution` NOT_SENT cũ nên mất dấu người đã chốt sai; chốt NOT_SENT lần nữa thì `provider_message_id` nằm trên nháp FAILED | đo được: reviewer PR #14, `workflow.py` `resolve_delivery` | | Cần lưu lịch sử đối soát (nhiều bản ghi) |
+| AUD-CODE-010 | 🟢 | mở | Chuỗi chỉ gồm dấu tổ hợp hoặc chỉ VS16 vẫn được nhận dù không hiển thị gì | đo được: reviewer PR #14, `domain.py` `require_clean_text` | | |
 | AUD-ARCH-001 | 🟢 | mở | Không có test giữ ranh giới import giữa các module | suy luận: grep import | | Ranh giới hiện sạch |
 | AUD-HAR-004 | 🟢 | mở | `delivery_phase: harden` trong khi PROGRESS ghi giai đoạn G1 | chưa biết: `xt.yaml:44`, `PROGRESS.md:3` | | |

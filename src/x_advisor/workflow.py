@@ -29,6 +29,7 @@ from .domain import (
     UnknownDraftError,
     content_digest,
     normalize_text,
+    require_clean_text,
     require_identifier,
     require_text,
     require_version,
@@ -68,7 +69,13 @@ class Advisor:
                 if previous != event:
                     raise EventConflictError("event ID reused with a different payload")
                 return False
-            conversation = self._store.get_conversation(key) or Conversation(key)
+            # Strict text rules apply to new input only; an exact replay of an older record returned above.
+            require_clean_text(event.text, "text")
+            conversation = self._store.get_conversation(key)
+            if conversation is None:
+                for name in key.__dataclass_fields__:
+                    require_clean_text(getattr(key, name), name)
+                conversation = Conversation(key)
             self._store.put_conversation(replace(conversation, version=conversation.version + 1))
             self._store.add_event(event)
             self._cancel_pending(key, "stale_conversation")
@@ -87,7 +94,7 @@ class Advisor:
         ``provenance`` is audit data; when given, its tenant must be the
         conversation's tenant so another tenant's output cannot be attached.
         """
-        require_text(content, "content")
+        require_clean_text(content, "content")
         require_version(expected_conversation_version, "expected_conversation_version")
         content = normalize_text(content)  # approval hashes this exact, normalized text
         with self._store.transaction():
@@ -114,7 +121,7 @@ class Advisor:
         expected_revision: int,
         expected_recipient: ConversationKey,
     ) -> Draft:
-        require_text(content, "content")
+        require_clean_text(content, "content")
         require_version(expected_revision, "expected_revision")
         content = normalize_text(content)
         with self._store.transaction():
@@ -283,6 +290,8 @@ class Advisor:
                             provider_message_id=result.provider_message_id,
                         ),
                     )
+                    # A replacement approved while this send was still running must not follow it.
+                    self._cancel_pending(current.key, "late_receipt_after_resolution")
         # Raised after the transaction closes so the record written above is committed.
         if resolved_during_send:
             raise PolicyViolation("delivery_resolved_during_send")

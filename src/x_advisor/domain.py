@@ -8,12 +8,22 @@ from typing import Protocol
 
 
 def require_text(value: str, field: str) -> None:
-    """Reject text no store can hold or no person can read: blank, NUL, or not valid UTF-8.
+    """The permissive rule: non-empty after trimming. Also used when a stored record is rebuilt.
 
-    Zero-width and other format characters alone count as blank; a ZWJ inside real text is fine.
+    Keep this lenient. Stricter rules belong in ``require_clean_text`` at the write boundary,
+    otherwise rows an earlier version accepted become unreadable after an upgrade.
     """
     if not isinstance(value, str) or not value.strip():
         raise ValueError(f"{field} must be a non-empty string")
+
+
+def require_clean_text(value: str, field: str) -> None:
+    """Reject text no store can hold or no person can read: blank, NUL, or not valid UTF-8.
+
+    Zero-width and other format characters alone count as blank; a ZWJ inside real text is fine.
+    Call this where text enters the workflow, never when reading a stored record back.
+    """
+    require_text(value, field)
     try:
         value.encode("utf-8")
     except UnicodeEncodeError:

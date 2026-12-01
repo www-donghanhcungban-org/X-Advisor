@@ -24,9 +24,9 @@
 
 ### Fixed
 - `revise_draft` và `resolve_delivery` nhận thêm `expected_recipient` bắt buộc (đổi chữ ký công khai) và từ chối `recipient_mismatch`, nên người vận hành hội thoại này không sửa được nháp hay nhả trạng thái giữ của hội thoại khác (AUD-SEC-001).
-- Biên nhận đến muộn sau khi người vận hành chốt `NOT_SENT` không còn bị mất: nháp chuyển `delivery_unknown` kèm `provider_message_id` và hội thoại tiếp tục bị giữ cho tới khi đối soát lại, nên khách không nhận tin trùng (AUD-CODE-001).
-- `SqliteStore` kiểm tệp lạ trước khi đổi bất cứ PRAGMA nào: tệp có `user_version` từ 1 trở lên mà không có nhật ký migration, hoặc mới hơn bản đã biết, bị từ chối mà không bị chuyển sang WAL (AUD-DATA-001).
-- Văn bản bị từ chối ở biên khi chứa surrogate lẻ (hai store trước đây xử lý khác nhau), NUL hoặc chỉ gồm ký tự không hiển thị; `expected_*` không nhận `bool` làm phiên bản; `resolve_delivery(NOT_SENT, provider_message_id=…)` báo lỗi thay vì bỏ id lặng lẽ (AUD-CODE-003, 004, 005, 006).
+- Biên nhận đến muộn sau khi người vận hành chốt `NOT_SENT` không còn bị mất: nháp chuyển `delivery_unknown` kèm `provider_message_id` và hội thoại tiếp tục bị giữ cho tới khi đối soát lại; các nháp đang chờ của hội thoại đó (kể cả nháp được duyệt trong lúc đang gửi) bị hủy, nên nháp thay thế không gửi theo sau tin đã đi (AUD-CODE-001).
+- `SqliteStore` kiểm tệp lạ trước khi đổi bất cứ PRAGMA nào: tệp có `user_version` âm, từ 1 trở lên mà thiếu bất kỳ bảng nào của X-Advisor, hoặc mới hơn bản đã biết, bị từ chối mà không bị chuyển sang WAL (AUD-DATA-001).
+- Văn bản mới vào luồng (`receive`, `create_draft`, `revise_draft`) bị từ chối khi chứa surrogate lẻ (hai store trước đây xử lý khác nhau), NUL hoặc chỉ gồm ký tự không hiển thị; luật chặt chỉ áp ở biên ghi nên bản ghi cũ do phiên bản trước lưu vẫn đọc được; `expected_*` không nhận `bool` làm phiên bản; `resolve_delivery(NOT_SENT, provider_message_id=…)` báo lỗi thay vì bỏ id lặng lẽ (AUD-CODE-003, 004, 005, 006).
 - `x-advisor --version` đọc phiên bản từ metadata của gói thay vì chuỗi viết cứng, nên PR phát hành của release-please không để lệch số; test changelog chấp nhận heading do release-please sinh (AUD-XFEAT-001).
 - sdist không còn chứa thư mục `tests/` (thêm `MANIFEST.in`); CI kiểm nội dung sdist và wheel.
 - `PolicyViolation` có tài liệu; mở cơ sở dữ liệu đã ở đúng phiên bản schema không còn chiếm khóa ghi.

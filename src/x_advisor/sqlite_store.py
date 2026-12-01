@@ -142,6 +142,10 @@ def _draft_from(row: tuple[Any, ...]) -> Draft:
     )
 
 
+# Tables every migrated X-Advisor database has (see migrations._V1_UP); a lone look-alike name is not enough.
+_EXPECTED_TABLES = frozenset({"schema_migrations", "conversations", "events", "drafts", "settings"})
+
+
 def _refuse_foreign_database(conn: sqlite3.Connection) -> None:
     """Refuse a file that is not ours before any PRAGMA changes it.
 
@@ -161,8 +165,10 @@ def _refuse_foreign_database(conn: sqlite3.Connection) -> None:
         raise MigrationError("database already holds other tables; refusing to add the X-Advisor schema")
     if version > LATEST_VERSION:
         raise SchemaTooNewError(f"database schema {version} is newer than supported {LATEST_VERSION}")
-    if version >= 1 and "schema_migrations" not in names:
-        raise MigrationError("database claims a schema version but has no X-Advisor migration log")
+    if version < 0:
+        raise MigrationError("database has a negative schema version; it is not an X-Advisor database")
+    if version >= 1 and not names >= _EXPECTED_TABLES:
+        raise MigrationError("database claims a schema version but lacks the X-Advisor tables")
 
 
 def _enable_wal(conn: sqlite3.Connection, timeout_seconds: float) -> None:
