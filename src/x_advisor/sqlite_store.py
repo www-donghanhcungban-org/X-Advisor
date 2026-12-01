@@ -1,0 +1,306 @@
+"""SQLite-backed ``Store`` using only the standard library.
+
+One ``SqliteStore`` owns one connection and must stay on the thread that created
+it; several processes (or threads, each with its own store) may share a database
+file. ``transaction`` uses ``BEGIN IMMEDIATE`` so writers serialize and a failure
+rolls back every write in the block. Durability is ``synchronous=FULL`` so a
+``sending`` mark is on disk before the sender is called.
+
+This is a persistence layer for the reference workflow, not a production outbox:
+there is no worker lease, retry scheduler, encryption at rest, retention job or
+backup procedure here.
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
+from pathlib import Path
+from types import TracebackType
+from typing import Any
+
+from .domain import (
+    Approval,
+    Conversation,
+    ConversationKey,
+    DeliveryOutcome,
+    DeliveryResolution,
+    Draft,
+    DraftState,
+    InboundEvent,
+    Provenance,
+)
+from .migrations import MigrationError, migrate
+from .store import PENDING_STATES, UNRESOLVED_STATES, EventIdentity
+
+MIN_SQLITE = (3, 37, 0)  # STRICT tables
+_KEY_COLUMNS = "tenant_id, channel, channel_account_id, conversation_id, customer_id"
+_KEY_MATCH = (
+    "tenant_id = ? AND channel = ? AND channel_account_id = ? AND conversation_id = ? AND customer_id = ?"
+)
+_DRAFT_COLUMNS = (
+    f"draft_id, {_KEY_COLUMNS}, content, conversation_version, revision, state, approval_json, "
+    "provider_message_id, failure_reason, provenance_json, resolution_json"
+)
+
+
+def _key_values(key: ConversationKey) -> tuple[str, str, str, str, str]:
+    return (key.tenant_id, key.channel, key.channel_account_id, key.conversation_id, key.customer_id)
+
+
+def _key_dict(key: ConversationKey) -> dict[str, str]:
+    return {
+        "tenant_id": key.tenant_id,
+        "channel": key.channel,
+        "channel_account_id": key.channel_account_id,
+        "conversation_id": key.conversation_id,
+        "customer_id": key.customer_id,
+    }
+
+
+def _approval_json(approval: Approval | None) -> str | None:
+    if approval is None:
+        return None
+    return json.dumps(
+        {
+            "draft_id": approval.draft_id,
+            "draft_revision": approval.draft_revision,
+            "recipient": _key_dict(approval.recipient),
+            "conversation_version": approval.conversation_version,
+            "content_sha256": approval.content_sha256,
+            "approver_id": approval.approver_id,
+        },
+        ensure_ascii=False,
+    )
+
+
+def _approval_from(raw: str | None) -> Approval | None:
+    if raw is None:
+        return None
+    data: Mapping[str, Any] = json.loads(raw)
+    return Approval(
+        draft_id=data["draft_id"],
+        draft_revision=data["draft_revision"],
+        recipient=ConversationKey(**data["recipient"]),
+        conversation_version=data["conversation_version"],
+        content_sha256=data["content_sha256"],
+        approver_id=data["approver_id"],
+    )
+
+
+def _provenance_json(value: Provenance | None) -> str | None:
+    if value is None:
+        return None
+    return json.dumps(
+        {
+            "tenant_id": value.tenant_id,
+            "deployment_id": value.deployment_id,
+            "model_id": value.model_id,
+            "prompt_version": value.prompt_version,
+            "knowledge_revision": value.knowledge_revision,
+        },
+        ensure_ascii=False,
+    )
+
+
+def _provenance_from(raw: str | None) -> Provenance | None:
+    return None if raw is None else Provenance(**json.loads(raw))
+
+
+def _resolution_json(value: DeliveryResolution | None) -> str | None:
+    if value is None:
+        return None
+    return json.dumps(
+        {"outcome": value.outcome.value, "operator_id": value.operator_id, "evidence": value.evidence},
+        ensure_ascii=False,
+    )
+
+
+def _resolution_from(raw: str | None) -> DeliveryResolution | None:
+    if raw is None:
+        return None
+    data = json.loads(raw)
+    return DeliveryResolution(DeliveryOutcome(data["outcome"]), data["operator_id"], data["evidence"])
+
+
+def _draft_from(row: tuple[Any, ...]) -> Draft:
+    return Draft(
+        draft_id=row[0],
+        key=ConversationKey(*row[1:6]),
+        content=row[6],
+        conversation_version=row[7],
+        revision=row[8],
+        state=DraftState(row[9]),
+        approval=_approval_from(row[10]),
+        provider_message_id=row[11],
+        failure_reason=row[12],
+        provenance=_provenance_from(row[13]),
+        resolution=_resolution_from(row[14]),
+    )
+
+
+class SqliteStore:
+    def __init__(self, path: str | Path, *, busy_timeout_seconds: float = 5.0) -> None:
+        if sqlite3.sqlite_version_info < MIN_SQLITE:
+            raise MigrationError(f"SQLite {'.'.join(map(str, MIN_SQLITE))} or newer is required")
+        self._conn = sqlite3.connect(str(path), isolation_level=None, timeout=busy_timeout_seconds)
+        self._depth = 0
+        try:
+            self._conn.execute("PRAGMA foreign_keys = ON")
+            self._conn.execute("PRAGMA journal_mode = WAL")  # stays "memory" for :memory:
+            self._conn.execute("PRAGMA synchronous = FULL")
+            migrate(self._conn)
+        except BaseException:
+            self._conn.close()
+            raise
+
+    def close(self) -> None:
+        self._conn.close()
+
+    def __enter__(self) -> SqliteStore:
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
+        self.close()
+
+    @contextmanager
+    def transaction(self) -> Iterator[None]:
+        if self._depth > 0:
+            self._depth += 1
+            try:
+                yield
+            finally:
+                self._depth -= 1
+            return
+        self._conn.execute("BEGIN IMMEDIATE")
+        self._depth = 1
+        try:
+            yield
+            self._conn.execute("COMMIT")
+        except BaseException:
+            # Also covers a failed COMMIT; an exception in a nested block that the
+            # caller swallows would still commit the outer block, so callers must
+            # let exceptions propagate out of ``transaction``.
+            if self._conn.in_transaction:
+                self._conn.execute("ROLLBACK")
+            raise
+        finally:
+            self._depth = 0
+
+    def get_conversation(self, key: ConversationKey) -> Conversation | None:
+        row = self._conn.execute(
+            f"SELECT version, human_owned FROM conversations WHERE {_KEY_MATCH}",
+            _key_values(key),
+        ).fetchone()
+        if row is None:
+            return None
+        events = self._conn.execute(
+            "SELECT event_id, text FROM events "
+            "WHERE tenant_id = ? AND channel = ? AND channel_account_id = ? AND conversation_id = ? "
+            "AND customer_id = ? ORDER BY seq",
+            _key_values(key),
+        ).fetchall()
+        return Conversation(
+            key,
+            row[0],
+            bool(row[1]),
+            tuple(InboundEvent(key, event_id, text) for event_id, text in events),
+        )
+
+    def put_conversation(self, conversation: Conversation) -> None:
+        self._conn.execute(
+            f"INSERT INTO conversations ({_KEY_COLUMNS}, version, human_owned) VALUES (?, ?, ?, ?, ?, ?, ?) "
+            f"ON CONFLICT ({_KEY_COLUMNS}) DO UPDATE SET "
+            "version = excluded.version, human_owned = excluded.human_owned",
+            (*_key_values(conversation.key), conversation.version, int(conversation.human_owned)),
+        )
+
+    def get_event(self, identity: EventIdentity) -> InboundEvent | None:
+        row = self._conn.execute(
+            "SELECT customer_id, text FROM events WHERE tenant_id = ? AND channel = ? "
+            "AND channel_account_id = ? AND conversation_id = ? AND event_id = ?",
+            identity,
+        ).fetchone()
+        if row is None:
+            return None
+        tenant_id, channel, account_id, conversation_id, event_id = identity
+        key = ConversationKey(tenant_id, channel, account_id, conversation_id, row[0])
+        return InboundEvent(key, event_id, row[1])
+
+    def add_event(self, event: InboundEvent) -> None:
+        self._conn.execute(
+            f"INSERT INTO events ({_KEY_COLUMNS}, event_id, text) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (*_key_values(event.key), event.event_id, event.text),
+        )
+
+    def get_draft(self, draft_id: str) -> Draft | None:
+        row = self._conn.execute(
+            f"SELECT {_DRAFT_COLUMNS} FROM drafts WHERE draft_id = ?",
+            (draft_id,),
+        ).fetchone()
+        return None if row is None else _draft_from(row)
+
+    def put_draft(self, draft: Draft) -> None:
+        self._conn.execute(
+            f"INSERT INTO drafts ({_DRAFT_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+            "ON CONFLICT (draft_id) DO UPDATE SET "
+            "content = excluded.content, conversation_version = excluded.conversation_version, "
+            "revision = excluded.revision, state = excluded.state, "
+            "approval_json = excluded.approval_json, "
+            "provider_message_id = excluded.provider_message_id, "
+            "failure_reason = excluded.failure_reason, provenance_json = excluded.provenance_json, "
+            "resolution_json = excluded.resolution_json",
+            (
+                draft.draft_id,
+                *_key_values(draft.key),
+                draft.content,
+                draft.conversation_version,
+                draft.revision,
+                draft.state.value,
+                _approval_json(draft.approval),
+                draft.provider_message_id,
+                draft.failure_reason,
+                _provenance_json(draft.provenance),
+                _resolution_json(draft.resolution),
+            ),
+        )
+
+    def pending_drafts(self, key: ConversationKey | None) -> tuple[Draft, ...]:
+        states = ", ".join("?" for _ in PENDING_STATES)
+        params: tuple[str, ...] = tuple(state.value for state in PENDING_STATES)
+        where = f"state IN ({states})"
+        if key is not None:
+            where += f" AND {_KEY_MATCH}"
+            params += _key_values(key)
+        rows = self._conn.execute(
+            f"SELECT {_DRAFT_COLUMNS} FROM drafts WHERE {where} ORDER BY rowid",
+            params,
+        ).fetchall()
+        return tuple(_draft_from(row) for row in rows)
+
+    def has_unresolved_delivery(self, key: ConversationKey) -> bool:
+        states = ", ".join("?" for _ in UNRESOLVED_STATES)
+        row = self._conn.execute(
+            f"SELECT 1 FROM drafts WHERE state IN ({states}) AND {_KEY_MATCH} LIMIT 1",
+            (*(state.value for state in UNRESOLVED_STATES), *_key_values(key)),
+        ).fetchone()
+        return row is not None
+
+    def kill_switch(self) -> bool:
+        """Dispatch is paused unless an operator explicitly disabled the switch."""
+        row = self._conn.execute("SELECT value FROM settings WHERE name = 'kill_switch'").fetchone()
+        return True if row is None else row[0] != "0"
+
+    def set_kill_switch(self, enabled: bool) -> None:
+        self._conn.execute(
+            "INSERT INTO settings (name, value) VALUES ('kill_switch', ?) "
+            "ON CONFLICT (name) DO UPDATE SET value = excluded.value",
+            ("1" if enabled else "0",),
+        )
