@@ -36,3 +36,10 @@
 - Chọn: release-please (PR phát hành từ Conventional Commits), chưa publish PyPI cho tới khi có pilot
 - Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: version/changelog sinh từ metadata, không gõ tay; không publish gói chưa ổn định (lõi offline, SqliteStore không phải outbox production); merge release PR chỉ tạo tag, đảo ngược được
 - Đường lùi: Xóa release-please.yml, release-please-config.json, .release-please-manifest.json
+
+### D-006 · 2026-12-01T11:35:20+00:00 · Duyệt PLAN-harden 2026-12-01 (8 task, 4 đợt) từ sổ audit
+
+- Phương án: (1) Sửa 5 🟠 trước (luồng gửi, lưu trữ, phát hành) rồi 🟢 gom được, nợ còn lại có chủ · (2) Chỉ sửa 2 🟠 luồng gửi rồi chuyển thẳng cổng ký
+- Chọn: Sửa 5 🟠 trước (luồng gửi, lưu trữ, phát hành) rồi 🟢 gom được, nợ còn lại có chủ
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: cả 5 🟠 đã có đường tái hiện, hai lỗi luồng gửi có thể gây gửi trùng hoặc đổi nháp sai chỗ; 🟢 gom được rẻ và giữ sổ sạch; vẫn không đụng quyền repo hay publish
+- Đường lùi: Đóng PLAN-harden, mở lại sổ audit, dừng ở đợt đã merge
