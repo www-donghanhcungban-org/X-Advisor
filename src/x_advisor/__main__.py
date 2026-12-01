@@ -7,7 +7,9 @@ import json
 from pathlib import Path
 from typing import Sequence
 
-from .domain import ConversationKey, DraftState, InboundEvent, OutboundMessage, SendReceipt
+from .domain import (
+    ConversationKey, DraftState, InboundEvent, OutboundMessage, Provenance, SendReceipt,
+)
 from .models import Deployment, DeploymentRegistry, RequestRequirements
 from .providers import GenerationRequest, MockProvider
 from .workflow import InMemoryAdvisor
@@ -60,6 +62,11 @@ def run_demo(config_path: Path | None = None) -> dict[str, object]:
     ))
     draft = advisor.create_draft(
         key, proposal.reply_text, expected_conversation_version=context_version,
+        provenance=Provenance(
+            tenant_id=requirements.tenant_id, deployment_id=deployment.id,
+            model_id=deployment.model_id, prompt_version="demo-none",
+            knowledge_revision="demo-inline",
+        ),
     )
     advisor.approve(
         draft.draft_id, "operator-demo",

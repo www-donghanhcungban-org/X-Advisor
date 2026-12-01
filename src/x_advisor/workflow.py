@@ -12,14 +12,21 @@ from .domain import (
     Approval,
     Conversation,
     ConversationKey,
+    DeliveryOutcome,
     DeliveryRejectedError,
+    DeliveryResolution,
+    DeliveryUncertainError,
     Draft,
     DraftState,
     InboundEvent,
     OutboundMessage,
+    Provenance,
     Sender,
     SendReceipt,
+    UnknownConversationError,
+    UnknownDraftError,
     content_digest,
+    require_identifier,
     require_text,
 )
 from .policy import PolicyViolation, validate_send
@@ -38,10 +45,16 @@ class InMemoryAdvisor:
         self._kill_switch = True
 
     def get_conversation(self, key: ConversationKey) -> Conversation:
-        return self._conversations[key]
+        try:
+            return self._conversations[key]
+        except KeyError:
+            raise UnknownConversationError(key) from None
 
     def get_draft(self, draft_id: str) -> Draft:
-        return self._drafts[draft_id]
+        try:
+            return self._drafts[draft_id]
+        except KeyError:
+            raise UnknownDraftError(draft_id) from None
 
     def receive(self, event: InboundEvent) -> bool:
         """Return False for an exact replay; reject conflicting ID reuse."""
@@ -62,22 +75,31 @@ class InMemoryAdvisor:
             version=conversation.version + 1,
             events=conversation.events + (event,),
         )
-        self._cancel_pending(key)
+        self._cancel_pending(key, "stale_conversation")
         return True
 
     def create_draft(
         self, key: ConversationKey, content: str, *, expected_conversation_version: int,
+        provenance: Provenance | None = None,
     ) -> Draft:
-        """Attach generated text only to the snapshot it was generated from."""
+        """Attach generated text only to the snapshot it was generated from.
+
+        ``provenance`` is audit data; when given, its tenant must be the
+        conversation's tenant so another tenant's output cannot be attached.
+        """
         require_text(content, "content")
         conversation = self.get_conversation(key)
         if expected_conversation_version != conversation.version:
             raise PolicyViolation("stale_conversation")
+        if conversation.human_owned:
+            raise PolicyViolation("human_owned")
+        if provenance is not None and provenance.tenant_id != key.tenant_id:
+            raise PolicyViolation("provenance_tenant_mismatch")
         draft_id = self._id_factory()
-        require_text(draft_id, "draft_id")
+        require_identifier(draft_id, "draft_id")
         if draft_id in self._drafts:
             raise ValueError("draft ID already exists")
-        draft = Draft(draft_id, key, content, conversation.version)
+        draft = Draft(draft_id, key, content, conversation.version, provenance=provenance)
         self._drafts[draft_id] = draft
         return draft
 
@@ -104,7 +126,7 @@ class InMemoryAdvisor:
         expected_revision: int, expected_recipient: ConversationKey,
     ) -> Draft:
         """An authenticated UI must establish the approver identity in production."""
-        require_text(approver_id, "approver_id")
+        require_identifier(approver_id, "approver_id")
         draft = self.get_draft(draft_id)
         if expected_revision != draft.revision:
             raise PolicyViolation("stale_draft_revision")
@@ -127,24 +149,29 @@ class InMemoryAdvisor:
         return approved
 
     def takeover(self, key: ConversationKey) -> None:
+        """Idempotent: repeating it keeps the version, so replays invalidate nothing new."""
         conversation = self.get_conversation(key)
+        if conversation.human_owned:
+            return
         self._conversations[key] = replace(
             conversation, human_owned=True, version=conversation.version + 1,
         )
-        self._cancel_pending(key)
+        self._cancel_pending(key, "human_takeover")
 
     def resume(self, key: ConversationKey) -> None:
-        """Resuming never revives prior approvals."""
+        """Resuming never revives prior approvals. Idempotent when not human-owned."""
         conversation = self.get_conversation(key)
+        if not conversation.human_owned:
+            return
         self._conversations[key] = replace(
             conversation, human_owned=False, version=conversation.version + 1,
         )
-        self._cancel_pending(key)
+        self._cancel_pending(key, "human_resume")
 
     def set_kill_switch(self, enabled: bool) -> None:
         self._kill_switch = enabled
         if enabled:
-            self._cancel_pending()
+            self._cancel_pending(None, "kill_switch")
 
     def send(
         self, draft_id: str, sender: Sender, *, expected_recipient: ConversationKey,
@@ -172,6 +199,11 @@ class InMemoryAdvisor:
             result = replace(
                 sending, state=DraftState.FAILED, failure_reason="sender_rejected",
             )
+        except DeliveryUncertainError:
+            result = replace(
+                sending, state=DraftState.DELIVERY_UNKNOWN,
+                failure_reason="delivery_uncertain",
+            )
         except Exception:
             # A transport/parser failure may occur after the provider accepted
             # the message. Do not turn an unknown exception into a safe retry.
@@ -186,6 +218,38 @@ class InMemoryAdvisor:
             )
         self._drafts[draft_id] = result
         return result
+
+    def resolve_delivery(
+        self, draft_id: str, *, outcome: DeliveryOutcome, operator_id: str, evidence: str,
+        provider_message_id: str | None = None,
+    ) -> Draft:
+        """Record a human reconciliation of an unknown outcome; this never resends.
+
+        Only an operator with channel evidence should call this, and an
+        authenticated UI must establish ``operator_id`` in production. Confirming
+        ``SENT`` requires the provider message ID; ``NOT_SENT`` releases the
+        conversation hold but does not revive the draft, so a new draft is needed.
+        """
+        require_identifier(operator_id, "operator_id")
+        require_text(evidence, "evidence")
+        outcome = DeliveryOutcome(outcome)
+        draft = self.get_draft(draft_id)
+        if draft.state not in (DraftState.DELIVERY_UNKNOWN, DraftState.SENDING):
+            raise PolicyViolation("delivery_not_unresolved")
+        resolution = DeliveryResolution(outcome, operator_id, evidence)
+        if outcome is DeliveryOutcome.SENT:
+            receipt = SendReceipt(provider_message_id or "")
+            resolved = replace(
+                draft, state=DraftState.SENT, failure_reason=None,
+                provider_message_id=receipt.provider_message_id, resolution=resolution,
+            )
+        else:
+            resolved = replace(
+                draft, state=DraftState.FAILED, failure_reason="confirmed_not_sent",
+                resolution=resolution,
+            )
+        self._drafts[draft_id] = resolved
+        return resolved
 
     def _validate(
         self, draft: Draft, *, expected_recipient: ConversationKey,
@@ -203,11 +267,12 @@ class InMemoryAdvisor:
             has_unresolved_delivery=unresolved,
         )
 
-    def _cancel_pending(self, key: ConversationKey | None = None) -> None:
+    def _cancel_pending(self, key: ConversationKey | None, reason: str) -> None:
+        """Cancel unsent drafts but keep the approval record for audit."""
         for draft_id, draft in tuple(self._drafts.items()):
             if (key is None or draft.key == key) and draft.state in (
                 DraftState.DRAFT, DraftState.APPROVED,
             ):
                 self._drafts[draft_id] = replace(
-                    draft, state=DraftState.CANCELLED, approval=None,
+                    draft, state=DraftState.CANCELLED, failure_reason=reason,
                 )

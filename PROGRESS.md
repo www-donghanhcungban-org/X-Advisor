@@ -1,13 +1,13 @@
 # PROGRESS.md — X-Advisor
 
-> Giai đoạn hiện tại: G1 lõi tham chiếu offline · Cập nhật: 2026-12-01 · Nhánh: chore/install-xtemplates
+> Giai đoạn hiện tại: G1 lõi tham chiếu offline · Cập nhật: 2026-12-01 · Nhánh: fix/workflow-hardening
 
 ## Đang làm
-- Cài khung X-Templates v3.39.0 (preset safe), sau đó PR riêng sửa lõi theo rà soát PR #1.
+- PR sửa lõi theo rà soát PR #1 (nhánh fix/workflow-hardening, xếp trên chore/install-xtemplates): `resolve_delivery`, provenance, giữ audit approval, takeover/resume idempotent, lỗi miền, định danh chặt, ghim SHA CI. Mở PR sau khi PR cài khung được merge.
 
 ## Tiếp theo
-1. Sửa lõi workflow: `resolve_delivery`, provenance của draft, giữ audit approval, từ chối draft khi human_owned, takeover/resume idempotent, lỗi miền thay KeyError, chuẩn hóa định danh (Gate: `bash .xtemplates/scripts/dev-task.sh test`)
-2. Ghim SHA cho GitHub Actions trong CI
+1. Mở PR cho fix/workflow-hardening khi PR cài khung đã merge (Gate: `bash .xtemplates/scripts/dev-task.sh test`)
+2. Thêm lint/typecheck (ruff, mypy) và chỉ mục theo hội thoại cho `_validate`
 3. P0 01–03 trong `docs/ROADMAP.md`: phạm vi nghiệp vụ, schema/migration, lưu trữ bền vững
 
 ## Quyết định

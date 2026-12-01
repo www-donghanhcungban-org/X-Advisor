@@ -11,6 +11,27 @@ def require_text(value: str, field: str) -> None:
         raise ValueError(f"{field} must be a non-empty string")
 
 
+def require_identifier(value: str, field: str) -> None:
+    """Identifiers are compared exactly, so outer whitespace is rejected, not trimmed."""
+    require_text(value, field)
+    if value != value.strip():
+        raise ValueError(f"{field} must not have leading or trailing whitespace")
+
+
+class UnknownConversationError(KeyError):
+    """No conversation exists for the key; no state was changed."""
+
+    def __str__(self) -> str:
+        return "unknown conversation"
+
+
+class UnknownDraftError(KeyError):
+    """No draft exists for the ID; no state was changed."""
+
+    def __str__(self) -> str:
+        return "unknown draft"
+
+
 @dataclass(frozen=True)
 class ConversationKey:
     tenant_id: str
@@ -21,7 +42,7 @@ class ConversationKey:
 
     def __post_init__(self) -> None:
         for name in self.__dataclass_fields__:
-            require_text(getattr(self, name), name)
+            require_identifier(getattr(self, name), name)
 
 
 @dataclass(frozen=True)
@@ -31,7 +52,7 @@ class InboundEvent:
     text: str
 
     def __post_init__(self) -> None:
-        require_text(self.event_id, "event_id")
+        require_identifier(self.event_id, "event_id")
         require_text(self.text, "text")
 
 
@@ -69,6 +90,38 @@ class Approval:
 
 
 @dataclass(frozen=True)
+class Provenance:
+    """Where a proposal came from, kept for audit; it never grants permission."""
+
+    tenant_id: str
+    deployment_id: str
+    model_id: str
+    prompt_version: str = ""
+    knowledge_revision: str = ""
+
+    def __post_init__(self) -> None:
+        for name in ("tenant_id", "deployment_id", "model_id"):
+            require_identifier(getattr(self, name), name)
+        for name in ("prompt_version", "knowledge_revision"):
+            if not isinstance(getattr(self, name), str):
+                raise ValueError(f"{name} must be a string")
+
+
+class DeliveryOutcome(str, Enum):
+    SENT = "sent"
+    NOT_SENT = "not_sent"
+
+
+@dataclass(frozen=True)
+class DeliveryResolution:
+    """Operator reconciliation of an unknown outcome, with the evidence relied on."""
+
+    outcome: DeliveryOutcome
+    operator_id: str
+    evidence: str
+
+
+@dataclass(frozen=True)
 class Draft:
     draft_id: str
     key: ConversationKey
@@ -79,6 +132,8 @@ class Draft:
     approval: Approval | None = None
     provider_message_id: str | None = None
     failure_reason: str | None = None
+    provenance: Provenance | None = None
+    resolution: DeliveryResolution | None = None
 
 
 @dataclass(frozen=True)
