@@ -71,3 +71,10 @@
 - Chọn: Agent ký bằng release-sign khi release-check không FAIL (ADR-0074)
 - Lý do (tiêu chí chất lượng cuối): Chủ dự án chỉ định rõ 2026-12-02: theo ADR-0074, đạt thì agent ký. Đường lùi giữ nguyên: máy vẫn đòi mọi BLOCKER PASS, guard chặn ký ngoài dạng cho phép, PR đổi khoá do người merge.
 - Đường lùi: Đặt release_signoff về chuỗi rỗng trong xt.yaml; chữ ký đã ký vẫn nằm trong GO-NO-GO để người xem lại
+
+### D-011 · 2026-12-01T23:30:21+00:00 · Có thêm file VERSION để release-check nhận GO-NO-GO và agent ký được không?
+
+- Phương án: (1) Không thêm VERSION (D-009) · (2) Thêm VERSION=0.2.0, release-please vẫn cắt bản; VERSION đồng bộ tay khi phát hành
+- Chọn: Thêm VERSION=0.2.0, release-please vẫn cắt bản; VERSION đồng bộ tay khi phát hành
+- Lý do (tiêu chí chất lượng cuối): Chủ dự án chỉ định agent ký theo ADR-0074; release-check chỉ gắn GO-NO-GO với VERSION nên thiếu file thì không ký được. Repo không có workflow tag từ VERSION nên không thêm cơ chế cắt bản thứ hai.
+- Đường lùi: Xoá file VERSION; ký vẫn nằm trong GO-NO-GO
