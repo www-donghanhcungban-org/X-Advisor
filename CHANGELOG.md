@@ -9,6 +9,7 @@
 - `resolve_delivery` có bằng chứng, `Provenance` gắn vào draft, lỗi miền `UnknownConversationError` và `UnknownDraftError` (PR #3).
 - `Store` protocol, `InMemoryStore` và `SqliteStore` với schema có phiên bản, migration lên/xuống và giao dịch `BEGIN IMMEDIATE`; `x-advisor demo --db`.
 - Cổng ruff và mypy strict; CI ghim SHA cho GitHub Actions.
+- Giấy phép MIT (`LICENSE`, `license = "MIT"` trong `pyproject.toml`), nhất quán với X-Templates; ruleset bảo vệ nhánh mặc định dạng mã ở `.github/rulesets/main.json`.
 
 ### Changed
 - `takeover` và `resume` idempotent; không tạo draft khi hội thoại `human_owned`; hủy nháp giữ approval và ghi lý do; định danh từ chối khoảng trắng ngoài.

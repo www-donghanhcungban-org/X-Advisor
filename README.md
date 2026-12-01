@@ -65,6 +65,7 @@ Model tạo đề xuất; chương trình quyết định quyền hành động.
 - **Yêu cầu và ma trận phiên bản:** Python 3.11+ (CI kiểm 3.11 và 3.13); SQLite 3.37+ cho `SqliteStore`.
 - **Đóng góp:** xem [CONTRIBUTING.md](CONTRIBUTING.md) và [CHANGELOG.md](CHANGELOG.md).
 - **Báo lỗ hổng:** xem [SECURITY.md](SECURITY.md); không mở issue công khai.
+- **Giấy phép:** [MIT](LICENSE).
 
 ## Tài liệu
 

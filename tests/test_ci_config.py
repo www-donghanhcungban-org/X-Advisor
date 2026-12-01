@@ -1,6 +1,7 @@
 """Static checks that CI repeats every local gate and keeps its own configuration safe."""
 
 import importlib.util
+import json
 import re
 import tomllib
 import unittest
@@ -148,6 +149,21 @@ class CiConfigTests(unittest.TestCase):
         self.assertTrue(check.contains_secret(b"key = " + b"AK" + b"IA" + b"A" * 16))
         self.assertTrue(check.contains_secret(b"-----BEGIN OPENSSH PRIVATE KEY-----"))
         self.assertFalse(check.contains_secret(b"nothing secret here"))
+
+    def test_ruleset_as_code_protects_the_default_branch_and_requires_the_ci_jobs(self) -> None:
+        ruleset = json.loads((ROOT / ".github" / "rulesets" / "main.json").read_text(encoding="utf-8"))
+        self.assertEqual("active", ruleset["enforcement"])
+        self.assertEqual(["~DEFAULT_BRANCH"], ruleset["conditions"]["ref_name"]["include"])
+        self.assertEqual([], ruleset["bypass_actors"], "nobody bypasses the rules, including the owner")
+        rules = {rule["type"]: rule.get("parameters", {}) for rule in ruleset["rules"]}
+        self.assertTrue(
+            {"deletion", "non_fast_forward", "pull_request", "required_status_checks"} <= set(rules)
+        )
+        required = {check["context"] for check in rules["required_status_checks"]["required_status_checks"]}
+        matrix = re.search(r"python-version: \[(.*?)\]", CI)
+        versions = re.findall(r'"(\d+\.\d+)"', matrix.group(1))  # type: ignore[union-attr]
+        self.assertEqual({f"test ({version})" for version in versions}, required)
+        self.assertTrue(rules["required_status_checks"]["strict_required_status_checks_policy"])
 
     def test_readme_smoke_copy_leaves_local_env_files_and_caches_behind(self) -> None:
         smoke = load_script("readme_smoke")
