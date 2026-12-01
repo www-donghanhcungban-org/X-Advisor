@@ -29,8 +29,10 @@ from .domain import (
     UnknownDraftError,
     content_digest,
     normalize_text,
+    require_clean_text,
     require_identifier,
     require_text,
+    require_version,
 )
 from .policy import PolicyViolation, validate_send
 from .store import InMemoryStore, Store, event_identity
@@ -67,7 +69,13 @@ class Advisor:
                 if previous != event:
                     raise EventConflictError("event ID reused with a different payload")
                 return False
-            conversation = self._store.get_conversation(key) or Conversation(key)
+            # Strict text rules apply to new input only; an exact replay of an older record returned above.
+            require_clean_text(event.text, "text")
+            conversation = self._store.get_conversation(key)
+            if conversation is None:
+                for name in key.__dataclass_fields__:
+                    require_clean_text(getattr(key, name), name)
+                conversation = Conversation(key)
             self._store.put_conversation(replace(conversation, version=conversation.version + 1))
             self._store.add_event(event)
             self._cancel_pending(key, "stale_conversation")
@@ -86,7 +94,8 @@ class Advisor:
         ``provenance`` is audit data; when given, its tenant must be the
         conversation's tenant so another tenant's output cannot be attached.
         """
-        require_text(content, "content")
+        require_clean_text(content, "content")
+        require_version(expected_conversation_version, "expected_conversation_version")
         content = normalize_text(content)  # approval hashes this exact, normalized text
         with self._store.transaction():
             conversation = self.get_conversation(key)
@@ -110,11 +119,15 @@ class Advisor:
         content: str,
         *,
         expected_revision: int,
+        expected_recipient: ConversationKey,
     ) -> Draft:
-        require_text(content, "content")
+        require_clean_text(content, "content")
+        require_version(expected_revision, "expected_revision")
         content = normalize_text(content)
         with self._store.transaction():
             draft = self.get_draft(draft_id)
+            if expected_recipient != draft.key:
+                raise PolicyViolation("recipient_mismatch")
             if expected_revision != draft.revision:
                 raise PolicyViolation("stale_draft_revision")
             if draft.state not in (DraftState.DRAFT, DraftState.APPROVED):
@@ -141,6 +154,7 @@ class Advisor:
     ) -> Draft:
         """An authenticated UI must establish the approver identity in production."""
         require_identifier(approver_id, "approver_id")
+        require_version(expected_revision, "expected_revision")
         with self._store.transaction():
             draft = self.get_draft(draft_id)
             if expected_revision != draft.revision:
@@ -210,6 +224,9 @@ class Advisor:
         If an operator reconciled the
         draft while the sender ran, the operator's record is kept and
         ``PolicyViolation("delivery_resolved_during_send")`` reports the late result.
+        The one exception is a late success after the operator recorded ``NOT_SENT``:
+        the draft becomes ``delivery_unknown`` with the provider message ID attached,
+        which holds the conversation until the operator reconciles it again.
         """
         with self._store.transaction():
             draft = self.get_draft(draft_id)
@@ -252,13 +269,32 @@ class Advisor:
                 state=DraftState.SENT,
                 provider_message_id=receipt.provider_message_id,
             )
+        resolved_during_send = False
         with self._store.transaction():
             # Compare-and-set: an operator may have reconciled this draft while the
             # sender was running. Never overwrite that record with a late result.
             current = self.get_draft(draft_id)
-            if current.state is not DraftState.SENDING:
-                raise PolicyViolation("delivery_resolved_during_send")
-            self._store.put_draft(result)
+            if current.state is DraftState.SENDING:
+                self._store.put_draft(result)
+            else:
+                resolved_during_send = True
+                if result.state is DraftState.SENT and current.failure_reason == "confirmed_not_sent":
+                    # The provider accepted a message the operator recorded as not sent. Keep the
+                    # provider's evidence and hold the conversation until the operator reconciles
+                    # again, so a replacement draft cannot reach the customer twice.
+                    self._store.put_draft(
+                        replace(
+                            current,
+                            state=DraftState.DELIVERY_UNKNOWN,
+                            failure_reason="late_receipt_after_resolution",
+                            provider_message_id=result.provider_message_id,
+                        ),
+                    )
+                    # A replacement approved while this send was still running must not follow it.
+                    self._cancel_pending(current.key, "late_receipt_after_resolution")
+        # Raised after the transaction closes so the record written above is committed.
+        if resolved_during_send:
+            raise PolicyViolation("delivery_resolved_during_send")
         return result
 
     def resolve_delivery(
@@ -268,6 +304,7 @@ class Advisor:
         outcome: DeliveryOutcome,
         operator_id: str,
         evidence: str,
+        expected_recipient: ConversationKey,
         provider_message_id: str | None = None,
     ) -> Draft:
         """Record a human reconciliation of an unknown outcome; this never resends.
@@ -276,13 +313,19 @@ class Advisor:
         authenticated UI must establish ``operator_id`` in production. Confirming
         ``SENT`` requires the provider message ID; ``NOT_SENT`` releases the
         conversation hold but does not revive the draft, so a new draft is needed.
+        ``expected_recipient`` must equal the draft's recipient, as for ``approve``
+        and ``send``, so one conversation's operator cannot release another's hold.
         """
         require_identifier(operator_id, "operator_id")
         require_text(evidence, "evidence")
         evidence = normalize_text(evidence)
         outcome = DeliveryOutcome(outcome)
+        if outcome is DeliveryOutcome.NOT_SENT and provider_message_id is not None:
+            raise ValueError("provider_message_id only applies when the outcome is SENT")
         with self._store.transaction():
             draft = self.get_draft(draft_id)
+            if expected_recipient != draft.key:
+                raise PolicyViolation("recipient_mismatch")
             if draft.state not in (DraftState.DELIVERY_UNKNOWN, DraftState.SENDING):
                 raise PolicyViolation("delivery_not_unresolved")
             resolution = DeliveryResolution(outcome, operator_id, evidence)

@@ -88,7 +88,12 @@ class BoundaryTests(unittest.TestCase):
         advisor.set_kill_switch(False)
         advisor.receive(InboundEvent(self.key, "e1", "xin chào"))
         draft = advisor.create_draft(self.key, "bản đầu", expected_conversation_version=1)
-        revised = advisor.revise_draft(draft.draft_id, NFD, expected_revision=1)
+        revised = advisor.revise_draft(
+            draft.draft_id,
+            NFD,
+            expected_revision=1,
+            expected_recipient=self.key,
+        )
         self.assertEqual(NFC, revised.content)
         advisor.approve(draft.draft_id, "operator-a", expected_revision=2, expected_recipient=self.key)
 
@@ -102,6 +107,7 @@ class BoundaryTests(unittest.TestCase):
             outcome=DeliveryOutcome.NOT_SENT,
             operator_id="operator-a",
             evidence=NFD,
+            expected_recipient=self.key,
         )
         self.assertEqual(NFC, resolved.resolution.evidence)
 

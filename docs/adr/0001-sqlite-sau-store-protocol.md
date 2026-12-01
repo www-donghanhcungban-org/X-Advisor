@@ -26,7 +26,7 @@ Lõi duyệt và gửi chỉ nằm trong bộ nhớ nên mất dữ liệu khi d
 ## Quyết định (Decision Outcome)
 Chọn **phương án 1**, vì không cần phụ thuộc hay dịch vụ ngoài, có giao dịch `BEGIN IMMEDIATE`, và `Store` protocol cho phép thêm adapter PostgreSQL sau mà không đổi luật workflow.
 
-Phiên bản/nguồn đã xác minh: SQLite 3.46.1 trên máy phát triển; yêu cầu tối thiểu 3.37 vì dùng bảng `STRICT` (SQLite STRICT tables: https://www.sqlite.org/stricttables.html, chưa kiểm lại ngày hôm nay).
+Phiên bản/nguồn đã xác minh: SQLite 3.46.1 trên máy phát triển; yêu cầu tối thiểu 3.37 vì dùng bảng `STRICT` (SQLite STRICT tables: https://www.sqlite.org/stricttables.html, kiểm lại ngày 2026-12-01: bảng `STRICT` có từ SQLite 3.37.0, phát hành 2021-11-27).
 
 ### Hệ quả (Consequences)
 - Tốt: trạng thái bền vững; đã thử đua `send`/`receive` giữa nhiều kết nối và crash sau khi ghi `sending`; schema có phiên bản và migration lên/xuống.

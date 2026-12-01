@@ -13,12 +13,21 @@
 
 - Workflow theo lịch kiểm EOL của Python và liên kết ngoài (PR #9); release-please mở PR phát hành từ Conventional Commits, chưa publish lên registry nào (D-005).
 
+- `SqliteStore`, `MigrationError` và `SchemaTooNewError` được export ở `x_advisor` và có trong `docs/api-report.txt`; `docs/OPERATIONS.md` có hướng dẫn sao lưu SQLite chế độ WAL bằng API `backup` (AUD-XFEAT-002, AUD-DATA-005).
+
+- CI có job `secrets` quét toàn lịch sử bằng gitleaks ghim phiên bản và SHA256 (đã kiểm khớp), và ruleset dạng mã đòi thêm check `secrets` (AUD-CI-001). Registry JSON từ chối khóa trùng và object dùng làm danh sách `allowed_tenants` hay `allowed_data_classes` (AUD-CFG-001).
+
 ### Changed
 - `takeover` và `resume` idempotent; không tạo draft khi hội thoại `human_owned`; hủy nháp giữ approval và ghi lý do; định danh từ chối khoảng trắng ngoài.
 - Văn bản người nhập (tin của khách, nội dung nháp, bằng chứng đối soát) được chuẩn hóa NFC ở biên trước khi lưu và băm duyệt; định danh kênh vẫn so sánh đúng từng ký tự. Nháp cũ đã duyệt trên nội dung NFD vẫn qua kiểm băm và được gửi nguyên văn; tin khách cũ lưu NFD được đọc lại ở dạng NFC (cùng một chuỗi theo chuẩn Unicode). NFC vẫn đổi một số ký tự tương đương chính tắc (ví dụ U+2126 thành U+03A9).
 - `send` ghi kết quả theo compare-and-set để không đè bản đối soát của người vận hành.
 
 ### Fixed
+- `revise_draft` và `resolve_delivery` nhận thêm `expected_recipient` bắt buộc (đổi chữ ký công khai) và từ chối `recipient_mismatch`, nên người vận hành hội thoại này không sửa được nháp hay nhả trạng thái giữ của hội thoại khác (AUD-SEC-001).
+- Biên nhận đến muộn sau khi người vận hành chốt `NOT_SENT` không còn bị mất: nháp chuyển `delivery_unknown` kèm `provider_message_id` và hội thoại tiếp tục bị giữ cho tới khi đối soát lại; các nháp đang chờ của hội thoại đó (kể cả nháp được duyệt trong lúc đang gửi) bị hủy, nên nháp thay thế không gửi theo sau tin đã đi (AUD-CODE-001).
+- `SqliteStore` kiểm tệp lạ trước khi đổi bất cứ PRAGMA nào: tệp có `user_version` âm, từ 1 trở lên mà thiếu bất kỳ bảng nào của X-Advisor, hoặc mới hơn bản đã biết, bị từ chối mà không bị chuyển sang WAL (AUD-DATA-001).
+- Văn bản mới vào luồng (`receive`, `create_draft`, `revise_draft`) bị từ chối khi chứa surrogate lẻ (hai store trước đây xử lý khác nhau), NUL hoặc chỉ gồm ký tự không hiển thị; luật chặt chỉ áp ở biên ghi nên bản ghi cũ do phiên bản trước lưu vẫn đọc được; `expected_*` không nhận `bool` làm phiên bản; `resolve_delivery(NOT_SENT, provider_message_id=…)` báo lỗi thay vì bỏ id lặng lẽ (AUD-CODE-003, 004, 005, 006).
+- `x-advisor --version` đọc phiên bản từ metadata của gói thay vì chuỗi viết cứng, nên PR phát hành của release-please không để lệch số; test changelog chấp nhận heading do release-please sinh (AUD-XFEAT-001).
 - sdist không còn chứa thư mục `tests/` (thêm `MANIFEST.in`); CI kiểm nội dung sdist và wheel.
 - `PolicyViolation` có tài liệu; mở cơ sở dữ liệu đã ở đúng phiên bản schema không còn chiếm khóa ghi.
 - Mở đồng thời một cơ sở dữ liệu SQLite mới từ nhiều tiến trình không còn lỗi `database is locked`; cơ sở dữ liệu lạ bị từ chối thay vì bị ghi đè schema.
