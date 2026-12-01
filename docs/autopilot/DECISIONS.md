@@ -57,3 +57,10 @@
 - Chọn: Một tin; send tăng version và huỷ nháp khác
 - Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: nháp viết cho ngữ cảnh cũ không được tới khách; cách hiểu chặt hơn. Test hai ca (nháp có sẵn, nháp tạo trong lúc gửi).
 - Đường lùi: Bỏ lệnh tăng version và _cancel_pending trong Advisor.send; sửa 5 test trong tests/
+
+### D-009 · 2026-12-01T16:51:52+00:00 · Cắt bản phát hành bằng file VERSION của khung hay bằng release-please?
+
+- Phương án: (1) Thêm file VERSION ở gốc (khung gắn tag khi merge) · (2) Giữ release-please (tag và CHANGELOG do PR phát hành), không thêm VERSION
+- Chọn: Giữ release-please (tag và CHANGELOG do PR phát hành), không thêm VERSION
+- Lý do (tiêu chí chất lượng cuối): Giữ đường lùi và một nguồn phiên bản: release-please đã cấu hình (D-005), thêm VERSION tạo hai cơ chế cắt bản có thể lệch nhau; GO-NO-GO vẫn nằm ở docs/ops/GO-NO-GO.md cho người ký.
+- Đường lùi: Thêm VERSION=0.2.0 ở gốc, đổi tiêu đề GO-NO-GO khớp, tắt workflow release-please
