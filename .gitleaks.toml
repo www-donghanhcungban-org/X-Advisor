@@ -1,0 +1,12 @@
+# Dùng bộ luật mặc định của gitleaks, chỉ cho phép đúng một giá trị giả.
+# Giá trị này từng nằm trong tests/test_ci_config.py ở lịch sử cũ (dữ liệu giả để thử bộ dò secret
+# của check_package.py, không phải khóa thật). Mã hiện tại dựng chuỗi lúc chạy. Allowlist theo giá trị
+# thay vì mã băm commit vì mã băm đổi mỗi lần rebase, và luật dự án cấm viết lại lịch sử đã đẩy.
+title = "X-Advisor gitleaks config"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Dữ liệu giả dạng AWS access key trong test cũ của bộ dò secret"
+regexes = ['''AKIAABCDEFGHIJKLMNOP''']

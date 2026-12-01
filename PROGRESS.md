@@ -9,7 +9,7 @@
 ## Tiếp theo
 1. Người merge PR #4. Sau đó rebase chore/baseline-must-v2 lên main, mở PR, `xt.py pr next`.
 2. Người xử lý 10 mục MUST đã `loop defer`: license (BASE-REPO-004), ruleset (BASE-GATE-007, BASE-REPO-008, BASE-REPO-013), private vulnerability reporting (BASE-SEC-009), Dependabot có PR trong 30 ngày (BASE-DEP-007), workflow theo lịch cho EOL và liên kết ngoài (BASE-DEP-003, BASE-DOC-006), công cụ phát hành và publish (PRF-LIB-001, PRF-LIB-005).
-3. Người đổi repo sang public: guard chặn `gh repo edit --visibility`; tự chạy `! gh repo edit --visibility public --accept-visibility-change-consequences`. `.gitleaksignore` ghi vân tay một dữ liệu giả trong lịch sử (không phải secret thật).
+3. Người đổi repo sang public: guard chặn `gh repo edit --visibility`; tự chạy `! gh repo edit --visibility public --accept-visibility-change-consequences`. `.gitleaks.toml` chỉ cho phép đúng một giá trị giả trong lịch sử (không phải secret thật).
 4. Backlog: adapter PostgreSQL cùng contract test; P0 01 phạm vi nghiệp vụ cần chủ nghiệp vụ; SHOULD của blueprint (914 mục) chưa xét.
 
 ## Quyết định

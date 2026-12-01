@@ -1,4 +1,0 @@
-# Dữ liệu giả có dạng AWS access key trong test của bộ dò secret (tests/test_ci_config.py), không phải khóa thật.
-# Commit đã có trong lịch sử chưa đẩy; luật dự án cấm viết lại lịch sử nên ghi vân tay thay vì xóa commit.
-# Mã hiện tại dựng chuỗi này lúc chạy nên không còn literal.
-5058842ba4bc25fffacde7a620d385fb5d678fc4:tests/test_ci_config.py:aws-access-token:123
