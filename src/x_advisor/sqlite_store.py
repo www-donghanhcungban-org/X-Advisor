@@ -33,7 +33,7 @@ from .domain import (
     InboundEvent,
     Provenance,
 )
-from .migrations import MigrationError, migrate
+from .migrations import LATEST_VERSION, MigrationError, SchemaTooNewError, migrate
 from .store import PENDING_STATES, UNRESOLVED_STATES, EventIdentity
 
 MIN_SQLITE = (3, 37, 0)  # STRICT tables
@@ -143,7 +143,11 @@ def _draft_from(row: tuple[Any, ...]) -> Draft:
 
 
 def _refuse_foreign_database(conn: sqlite3.Connection) -> None:
-    """A database at schema 0 must be empty (a fully downgraded one keeps only its log table)."""
+    """Refuse a file that is not ours before any PRAGMA changes it.
+
+    A database at schema 0 must be empty (a fully downgraded one keeps only its log table).
+    One claiming a version must carry our migration log, and must not be newer than we know.
+    """
     # One read transaction: another process may migrate a new file between two separate reads.
     conn.execute("BEGIN")
     try:
@@ -155,6 +159,10 @@ def _refuse_foreign_database(conn: sqlite3.Connection) -> None:
         conn.execute("ROLLBACK")
     if version == 0 and names - {"schema_migrations"}:
         raise MigrationError("database already holds other tables; refusing to add the X-Advisor schema")
+    if version > LATEST_VERSION:
+        raise SchemaTooNewError(f"database schema {version} is newer than supported {LATEST_VERSION}")
+    if version >= 1 and "schema_migrations" not in names:
+        raise MigrationError("database claims a schema version but has no X-Advisor migration log")
 
 
 def _enable_wal(conn: sqlite3.Connection, timeout_seconds: float) -> None:
