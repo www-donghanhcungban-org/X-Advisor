@@ -57,6 +57,23 @@ OA access token có thời hạn 25 giờ; refresh token dùng một lần, th�
 
 Sự kiện gửi từ công cụ chat quản trị OA có thể có `admin_id`, giúp phát hiện nhân viên tiếp quản ngoài dashboard. Cần kiểm thử cạnh tranh giữa sự kiện này và sender trên tài khoản thật. Kill switch không thu hồi được request đã được nền tảng nhận. [S12]
 
+## Sao lưu `SqliteStore` (chế độ WAL)
+
+`SqliteStore` chạy ở chế độ WAL nên dữ liệu mới nhất có thể còn nằm ở tệp `-wal` cạnh tệp chính. **Không sao lưu bằng cách chép riêng tệp `.sqlite3`**: bản chép có thể thiếu các giao dịch gần nhất hoặc hỏng. Dùng API sao lưu của SQLite, an toàn khi có tiến trình khác đang ghi:
+
+```python
+import sqlite3
+
+source = sqlite3.connect("x-advisor.sqlite3")
+target = sqlite3.connect("x-advisor-backup.sqlite3")
+with target:
+    source.backup(target)
+target.close()
+source.close()
+```
+
+Hoặc dùng `sqlite3 x-advisor.sqlite3 ".backup x-advisor-backup.sqlite3"`. Sao lưu trước mọi migration. Sau khi khôi phục, công tắc dừng gửi phải được bật lại có chủ đích sau khi đối soát (xem bảng sự cố ở trên). Quy trình này mới là hướng dẫn, chưa được diễn tập định kỳ, nên `SqliteStore` vẫn chưa phải outbox production.
+
 ## Xóa và bảo vệ dữ liệu
 
 Khi nhận yêu cầu thu hồi/xóa, dừng sử dụng dữ liệu liên quan rồi xử lý transcript, index, cache và tệp theo phạm vi khách. Theo dõi trạng thái hoàn tất và lỗi từng nơi. Backup có lịch hết hạn; restore không được làm sống lại dữ liệu đã thu hồi mà không áp quy trình xóa. Zalo có webhook thông báo yêu cầu quyền chủ thể dữ liệu. [S13]

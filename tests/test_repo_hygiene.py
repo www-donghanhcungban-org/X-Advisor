@@ -18,12 +18,42 @@ SKIP_DIRS = {
     ".mypy_cache",
 }
 BINARY_SUFFIXES = {".docx", ".sqlite3", ".db", ".pyc"}
+CHANGELOG_SECTIONS = {"Added", "Changed", "Deprecated", "Removed", "Fixed", "Security"}
+# Hand-written Keep a Changelog heading, or the one release-please generates (compare link, then date).
+VERSION_HEADING = re.compile(
+    r"^\[\d+\.\d+\.\d+[^\]]*\]( - \d{4}-\d{2}-\d{2}|\(\S+\) \(\d{4}-\d{2}-\d{2}\))$",
+)
 
 
-def text_files() -> list[Path]:
+def changelog_problems(text: str) -> list[str]:
+    headings = re.findall(r"(?m)^## (.+)$", text)
+    problems = []
+    if headings.count("[Unreleased]") != 1:
+        problems.append("expected exactly one [Unreleased] heading")
+    problems += [
+        f"bad heading: {h}" for h in headings if h != "[Unreleased]" and not VERSION_HEADING.match(h)
+    ]
+    problems += [f"bad section: {s}" for s in set(re.findall(r"(?m)^### (.+)$", text)) - CHANGELOG_SECTIONS]
+    return problems
+
+
+def text_files(root: Path = ROOT) -> list[Path]:
+    """Files the repository owns: tracked or new, never ignored (a local .coverage is not ours)."""
+    try:
+        # S603: lệnh git cố định, đối số là thư mục của chính repo.
+        # S607: git nằm trong PATH; không có đường dẫn tuyệt đối ổn định.
+        listing = subprocess.run(  # noqa: S603
+            ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],  # noqa: S607
+            cwd=root,
+            check=True,
+            capture_output=True,
+        ).stdout.decode("utf-8")
+        candidates = [root / name for name in listing.split("\0") if name]
+    except (OSError, subprocess.CalledProcessError):
+        candidates = list(root.rglob("*"))  # an sdist or archive has no git metadata
     files = []
-    for path in ROOT.rglob("*"):
-        parts = set(path.relative_to(ROOT).parts)
+    for path in candidates:
+        parts = set(path.relative_to(root).parts)
         if path.is_file() and not parts & SKIP_DIRS and path.suffix not in BINARY_SUFFIXES:
             files.append(path)
     return files
@@ -38,6 +68,22 @@ class RepoHygieneTests(unittest.TestCase):
                 self.assertFalse(data.startswith(b"\xef\xbb\xbf"), "BOM")
                 data.decode("utf-8")
 
+    def test_ignored_local_files_are_not_scanned(self) -> None:
+        # AUD-TEST-001: a gitignored binary such as .coverage must not turn the gate red.
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # S603: lệnh git cố định trong thư mục tạm.
+            # S607: git nằm trong PATH; không có đường dẫn tuyệt đối ổn định.
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)  # noqa: S603, S607
+            (root / ".gitignore").write_text("ignored.bin\n", encoding="utf-8")
+            (root / "ignored.bin").write_bytes(b"\xff\xfe\x00binary")
+            (root / "new.txt").write_text("không có BOM\n", encoding="utf-8")
+            names = {p.name for p in text_files(root)}
+        self.assertIn("new.txt", names)
+        self.assertNotIn("ignored.bin", names)
+
     def test_gitattributes_normalizes_line_endings(self) -> None:
         lines = (ROOT / ".gitattributes").read_text(encoding="utf-8").splitlines()
         self.assertIn("* text=auto", lines)
@@ -50,12 +96,18 @@ class RepoHygieneTests(unittest.TestCase):
 
     def test_changelog_follows_keep_a_changelog(self) -> None:
         text = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-        headings = re.findall(r"(?m)^## (.+)$", text)
-        self.assertEqual("[Unreleased]", headings[0])
-        for heading in headings[1:]:
-            self.assertRegex(heading, r"^\[\d+\.\d+\.\d+[^\]]*\] - \d{4}-\d{2}-\d{2}$")
-        allowed = {"Added", "Changed", "Deprecated", "Removed", "Fixed", "Security"}
-        self.assertLessEqual(set(re.findall(r"(?m)^### (.+)$", text)), allowed)
+        self.assertEqual([], changelog_problems(text))
+
+    def test_changelog_check_accepts_release_please_headings_and_rejects_junk(self) -> None:
+        # release-please writes `## [0.2.0](compare-url) (date)` above the hand-kept [Unreleased] block.
+        generated = (
+            "# Changelog\n\n## [0.2.0](https://github.com/o/r/compare/v0.1.0...v0.2.0) (2026-12-01)\n\n"
+            "### Added\n- x\n\n## [Unreleased]\n\n### Fixed\n- y\n\n## [0.1.0] - 2026-11-01\n"
+        )
+        self.assertEqual([], changelog_problems(generated))
+        self.assertTrue(changelog_problems("## [Unreleased]\n\n## Version 2\n"))
+        self.assertTrue(changelog_problems("## [0.1.0] - 2026-11-01\n"))  # no [Unreleased] at all
+        self.assertTrue(changelog_problems("## [Unreleased]\n\n### Misc\n- z\n"))
 
     def test_gate_and_ci_paths_require_owner_review(self) -> None:
         owners = (ROOT / ".github" / "CODEOWNERS").read_text(encoding="utf-8")

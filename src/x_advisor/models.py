@@ -8,7 +8,7 @@ configuration decision, not an entitlement inferred from a cached login.
 from __future__ import annotations
 
 import json
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
@@ -48,9 +48,19 @@ def _identifier(value: object, name: str) -> str:
     return value
 
 
+def _reject_duplicate_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    """Standard JSON lets the last duplicate win, which silently flips a setting such as ``enabled``."""
+    result: dict[str, object] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate key in registry JSON: {key}")
+        result[key] = value
+    return result
+
+
 def _string_set(values: Iterable[str], name: str) -> frozenset[str]:
-    if isinstance(values, (str, bytes)):
-        raise ValueError(f"{name} must be a collection, not a string")
+    if isinstance(values, (str, bytes, Mapping)):
+        raise ValueError(f"{name} must be a collection, not a string or object")
     return frozenset(_identifier(value, name) for value in values)
 
 
@@ -105,8 +115,8 @@ class Deployment:
         object.__setattr__(self, "execution_location", ExecutionLocation(self.execution_location))
         object.__setattr__(self, "entitlement_status", EntitlementStatus(self.entitlement_status))
         object.__setattr__(self, "allowed_tenants", _string_set(self.allowed_tenants, "allowed_tenants"))
-        if isinstance(self.allowed_data_classes, (str, bytes)):
-            raise ValueError("allowed_data_classes must be a collection")
+        if isinstance(self.allowed_data_classes, (str, bytes, Mapping)):
+            raise ValueError("allowed_data_classes must be a collection, not a string or object")
         object.__setattr__(
             self,
             "allowed_data_classes",
@@ -192,7 +202,7 @@ class DeploymentRegistry:
 
     @classmethod
     def from_json(cls, content: str) -> DeploymentRegistry:
-        raw = json.loads(content)
+        raw = json.loads(content, object_pairs_hook=_reject_duplicate_keys)
         if not isinstance(raw, dict) or set(raw) != {"schema_version", "deployments"}:
             raise ValueError("registry requires only schema_version and deployments")
         if type(raw["schema_version"]) is not int or raw["schema_version"] != 1:
