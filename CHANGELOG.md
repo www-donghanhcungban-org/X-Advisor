@@ -23,6 +23,7 @@
 - Biên nhận đến muộn sau khi người vận hành chốt `NOT_SENT` không còn bị mất: nháp chuyển `delivery_unknown` kèm `provider_message_id` và hội thoại tiếp tục bị giữ cho tới khi đối soát lại, nên khách không nhận tin trùng (AUD-CODE-001).
 - `SqliteStore` kiểm tệp lạ trước khi đổi bất cứ PRAGMA nào: tệp có `user_version` từ 1 trở lên mà không có nhật ký migration, hoặc mới hơn bản đã biết, bị từ chối mà không bị chuyển sang WAL (AUD-DATA-001).
 - Văn bản bị từ chối ở biên khi chứa surrogate lẻ (hai store trước đây xử lý khác nhau), NUL hoặc chỉ gồm ký tự không hiển thị; `expected_*` không nhận `bool` làm phiên bản; `resolve_delivery(NOT_SENT, provider_message_id=…)` báo lỗi thay vì bỏ id lặng lẽ (AUD-CODE-003, 004, 005, 006).
+- `x-advisor --version` đọc phiên bản từ metadata của gói thay vì chuỗi viết cứng, nên PR phát hành của release-please không để lệch số; test changelog chấp nhận heading do release-please sinh (AUD-XFEAT-001).
 - sdist không còn chứa thư mục `tests/` (thêm `MANIFEST.in`); CI kiểm nội dung sdist và wheel.
 - `PolicyViolation` có tài liệu; mở cơ sở dữ liệu đã ở đúng phiên bản schema không còn chiếm khóa ghi.
 - Mở đồng thời một cơ sở dữ liệu SQLite mới từ nhiều tiến trình không còn lỗi `database is locked`; cơ sở dữ liệu lạ bị từ chối thay vì bị ghi đè schema.

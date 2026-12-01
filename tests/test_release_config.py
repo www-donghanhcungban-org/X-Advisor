@@ -19,6 +19,27 @@ class ReleaseConfigTests(unittest.TestCase):
         project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
         self.assertEqual(load(".release-please-manifest.json")["."], project["version"])
 
+    def test_version_flag_follows_the_package_metadata_not_a_hardcoded_string(self) -> None:
+        import contextlib
+        import io
+        from importlib import metadata
+        from unittest import mock
+
+        from x_advisor.__main__ import main
+
+        def version_output() -> str:
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
+                main(["--version"])
+            return out.getvalue().strip()
+
+        # release-please bumps pyproject.toml; the flag must follow whatever the installed metadata says.
+        with mock.patch.object(metadata, "version", return_value="9.8.7"):
+            self.assertEqual("x-advisor 9.8.7", version_output())
+        # Run from a source tree that is not installed: say so rather than crash or invent a number.
+        with mock.patch.object(metadata, "version", side_effect=metadata.PackageNotFoundError):
+            self.assertEqual("x-advisor (not installed)", version_output())
+
     def test_config_targets_the_python_package_and_the_existing_changelog(self) -> None:
         config = load("release-please-config.json")
         self.assertEqual(config["release-type"], "python")
