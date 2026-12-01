@@ -35,10 +35,27 @@ class CiConfigTests(unittest.TestCase):
                 self.assertRegex(ref, r"@[0-9a-f]{40}$")
 
     def test_untrusted_github_context_never_reaches_a_shell_command_directly(self) -> None:
-        # Branch names are attacker-controllable text: pass them through env, never into `run:` text.
-        for line in CI.splitlines():
-            if line.strip().startswith("run:"):
-                self.assertNotIn("${{", line)
+        # Context such as branch names can be attacker-chosen (head_ref certainly is): pass it through
+        # env, never into `run:` text. This covers one-line and multi-line `run: |` blocks.
+        lines = CI.splitlines()
+        shell_lines: list[str] = []
+        index = 0
+        while index < len(lines):
+            stripped = lines[index].strip()
+            if stripped.startswith(("run:", "- run:")):
+                indent = len(lines[index]) - len(lines[index].lstrip())
+                shell_lines.append(stripped)
+                index += 1
+                while index < len(lines) and (
+                    not lines[index].strip() or len(lines[index]) - len(lines[index].lstrip()) > indent
+                ):
+                    shell_lines.append(lines[index])
+                    index += 1
+                continue
+            index += 1
+        self.assertGreaterEqual(len([s for s in shell_lines if s.strip().startswith("run:")]), 5)
+        for line in shell_lines:
+            self.assertNotIn("${{", line)
         self.assertIn("BASE_REF: ${{ github.base_ref }}", CI)
 
     def test_workflow_has_least_privilege_and_never_ignores_failures(self) -> None:
@@ -131,6 +148,11 @@ class CiConfigTests(unittest.TestCase):
         self.assertTrue(check.contains_secret(b"key = " + b"AK" + b"IA" + b"A" * 16))
         self.assertTrue(check.contains_secret(b"-----BEGIN OPENSSH PRIVATE KEY-----"))
         self.assertFalse(check.contains_secret(b"nothing secret here"))
+
+    def test_readme_smoke_copy_leaves_local_env_files_and_caches_behind(self) -> None:
+        smoke = load_script("readme_smoke")
+        names = [".env", ".env.local", ".git", ".venv", "README.md", "src"]
+        self.assertEqual({".env", ".env.local", ".git", ".venv"}, set(smoke.IGNORE(".", names)))
 
     def test_readme_bash_blocks_are_extracted_exactly(self) -> None:
         smoke = load_script("readme_smoke")

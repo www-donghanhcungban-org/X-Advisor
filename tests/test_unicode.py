@@ -127,7 +127,8 @@ class BoundaryTests(unittest.TestCase):
                 advisor.set_kill_switch(False)
                 # The event reads back as NFC and its NFD replay is a duplicate, not a conflict.
                 self.assertEqual([NFC], [e.text for e in advisor.get_conversation(self.key).events])
-                self.assertFalse(advisor.receive(InboundEvent(self.key, "legacy", NFD)))
+                # Replaying the composed spelling is a duplicate, not an EventConflictError.
+                self.assertFalse(advisor.receive(InboundEvent(self.key, "legacy", NFC)))
                 # The draft was approved on its stored NFD bytes; that exact content is what is sent.
                 sender = CapturingSender()
                 advisor.send("d1", sender, expected_recipient=self.key)

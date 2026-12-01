@@ -12,8 +12,19 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+# Local, untracked files must not leak into the "clean" copy: .env files (a developer's own secrets
+# or settings) and tool caches. No .env.example exists, so ".env.*" drops nothing the README needs.
 IGNORE = shutil.ignore_patterns(
-    ".git", ".venv", "__pycache__", ".ruff_cache", ".mypy_cache", ".autopilot", "*.egg-info", "build"
+    ".git",
+    ".venv",
+    "__pycache__",
+    ".ruff_cache",
+    ".mypy_cache",
+    ".autopilot",
+    "*.egg-info",
+    "build",
+    ".env",
+    ".env.*",
 )
 
 

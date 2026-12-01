@@ -93,11 +93,15 @@ class RepoHygieneTests(unittest.TestCase):
 
     def test_no_environment_files_with_values_are_committed(self) -> None:
         # Look at what is tracked (any depth); a gitignored local .env must not fail the test.
-        tracked = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=False)
-        if tracked.returncode == 0 and tracked.stdout:
-            names = [Path(line).name for line in tracked.stdout.splitlines()]
-        else:  # not a git checkout (for example the README smoke copy): scan the tree
-            names = [p.name for p in text_files()]
+        try:
+            tracked = subprocess.run(
+                ["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=False
+            )
+            listed = tracked.stdout.splitlines() if tracked.returncode == 0 else []
+        except OSError:  # git is not installed
+            listed = []
+        # Without a git checkout (for example the README smoke copy), scan the tree instead.
+        names = [Path(line).name for line in listed] if listed else [p.name for p in text_files()]
         env_files = [n for n in names if n.startswith(".env") and n != ".env.example"]
         self.assertEqual([], env_files)
 
