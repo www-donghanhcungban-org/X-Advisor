@@ -36,3 +36,10 @@
 - Chọn: release-please (PR phát hành từ Conventional Commits), chưa publish PyPI cho tới khi có pilot
 - Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: version/changelog sinh từ metadata, không gõ tay; không publish gói chưa ổn định (lõi offline, SqliteStore không phải outbox production); merge release PR chỉ tạo tag, đảo ngược được
 - Đường lùi: Xóa release-please.yml, release-please-config.json, .release-please-manifest.json
+
+### D-007 · 2026-12-01T13:05:15+00:00 · Nâng merge_autonomy từ L1 lên L3 cho X-Advisor (chủ dự án: 'đặt merge_autonomy: L3')
+
+- Phương án: (1) L3: máy merge ghim head theo làn khi CI xanh; ngoại lệ cứng và PR đổi cổng vẫn do người · (2) Giữ L1: người merge mọi PR
+- Chọn: L3: máy merge ghim head theo làn khi CI xanh; ngoại lệ cứng và PR đổi cổng vẫn do người
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: chủ dự án quyết định rõ; repo chưa có dữ liệu thật hay gửi tin thật; ruleset bắt buộc PR và CI xanh nên vẫn có cổng máy; merge_hard_exceptions giữ human nên auth, tiền, PII vẫn do người; PR chạm hook, workflow, ruleset, xt.yaml vẫn cần review ở head
+- Đường lùi: Đặt lại merge_autonomy: L1 trong xt.yaml bằng một PR (PR đổi khoá luôn do người merge)
