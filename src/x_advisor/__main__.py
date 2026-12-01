@@ -6,6 +6,7 @@ import argparse
 import json
 import sqlite3
 from collections.abc import Sequence
+from importlib import metadata
 from pathlib import Path
 from uuid import uuid4
 
@@ -148,9 +149,17 @@ def _run_demo(
     }
 
 
+def _installed_version() -> str:
+    """The single source of truth is pyproject.toml, which release-please bumps."""
+    try:
+        return metadata.version("x-advisor")
+    except metadata.PackageNotFoundError:
+        return "(not installed)"
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="X-Advisor offline foundation")
-    parser.add_argument("--version", action="version", version="x-advisor 0.1.0.dev0")
+    parser.add_argument("--version", action="version", version=f"x-advisor {_installed_version()}")
     commands = parser.add_subparsers(dest="command", required=True)
     demo = commands.add_parser("demo", help="Run the synthetic, offline approval workflow")
     demo.add_argument("--config", type=Path, help="Optional deployment registry JSON file")

@@ -18,6 +18,23 @@ SKIP_DIRS = {
     ".mypy_cache",
 }
 BINARY_SUFFIXES = {".docx", ".sqlite3", ".db", ".pyc"}
+CHANGELOG_SECTIONS = {"Added", "Changed", "Deprecated", "Removed", "Fixed", "Security"}
+# Hand-written Keep a Changelog heading, or the one release-please generates (compare link, then date).
+VERSION_HEADING = re.compile(
+    r"^\[\d+\.\d+\.\d+[^\]]*\]( - \d{4}-\d{2}-\d{2}|\(\S+\) \(\d{4}-\d{2}-\d{2}\))$",
+)
+
+
+def changelog_problems(text: str) -> list[str]:
+    headings = re.findall(r"(?m)^## (.+)$", text)
+    problems = []
+    if headings.count("[Unreleased]") != 1:
+        problems.append("expected exactly one [Unreleased] heading")
+    problems += [
+        f"bad heading: {h}" for h in headings if h != "[Unreleased]" and not VERSION_HEADING.match(h)
+    ]
+    problems += [f"bad section: {s}" for s in set(re.findall(r"(?m)^### (.+)$", text)) - CHANGELOG_SECTIONS]
+    return problems
 
 
 def text_files() -> list[Path]:
@@ -50,12 +67,18 @@ class RepoHygieneTests(unittest.TestCase):
 
     def test_changelog_follows_keep_a_changelog(self) -> None:
         text = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-        headings = re.findall(r"(?m)^## (.+)$", text)
-        self.assertEqual("[Unreleased]", headings[0])
-        for heading in headings[1:]:
-            self.assertRegex(heading, r"^\[\d+\.\d+\.\d+[^\]]*\] - \d{4}-\d{2}-\d{2}$")
-        allowed = {"Added", "Changed", "Deprecated", "Removed", "Fixed", "Security"}
-        self.assertLessEqual(set(re.findall(r"(?m)^### (.+)$", text)), allowed)
+        self.assertEqual([], changelog_problems(text))
+
+    def test_changelog_check_accepts_release_please_headings_and_rejects_junk(self) -> None:
+        # release-please writes `## [0.2.0](compare-url) (date)` above the hand-kept [Unreleased] block.
+        generated = (
+            "# Changelog\n\n## [0.2.0](https://github.com/o/r/compare/v0.1.0...v0.2.0) (2026-12-01)\n\n"
+            "### Added\n- x\n\n## [Unreleased]\n\n### Fixed\n- y\n\n## [0.1.0] - 2026-11-01\n"
+        )
+        self.assertEqual([], changelog_problems(generated))
+        self.assertTrue(changelog_problems("## [Unreleased]\n\n## Version 2\n"))
+        self.assertTrue(changelog_problems("## [0.1.0] - 2026-11-01\n"))  # no [Unreleased] at all
+        self.assertTrue(changelog_problems("## [Unreleased]\n\n### Misc\n- z\n"))
 
     def test_gate_and_ci_paths_require_owner_review(self) -> None:
         owners = (ROOT / ".github" / "CODEOWNERS").read_text(encoding="utf-8")
