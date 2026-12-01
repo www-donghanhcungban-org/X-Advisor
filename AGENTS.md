@@ -4,8 +4,8 @@
 
 ## 1. Dự án này
 - **Tên / mục tiêu:** X-Advisor — nền tảng tư vấn đa kênh/đa mô hình có kiểm soát duyệt; hiện là lõi tham chiếu offline, chưa phải MVP production.
-- **Hồ sơ khung:** (chưa chọn, chưa compose BLUEPRINT) · **Gói ngành:** (không) · **Quy mô:** S
-- **Blueprint:** chưa có `BLUEPRINT.md`; lộ trình hiện ở `docs/ROADMAP.md` và `README.md`.
+- **Hồ sơ khung:** `library-sdk` · **Gói ngành:** (không) · **Quy mô:** S
+- **Blueprint:** `BLUEPRINT.md` (MUST: 50 đạt, 22 không áp dụng, 0 chưa; SHOULD ở `BLUEPRINT-BACKLOG.md` chưa xét); lộ trình ở `docs/ROADMAP.md` và `README.md`.
 - **Stack thật:** đọc manifest/CI — **không hỏi người điều đã có trong code**. Lệnh chuẩn ở `xt.yaml`.
 - **Tài liệu:** `PROJECT.md` · `docs/specs/` · `docs/adr/` · `PROGRESS.md` · `docs/autopilot/PLAN.md`.
 
