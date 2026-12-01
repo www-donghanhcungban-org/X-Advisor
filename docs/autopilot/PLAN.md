@@ -74,7 +74,7 @@ Tách luật workflow khỏi nơi lưu (Store), thêm SqliteStore bằng thư vi
 - [x] `T-011` Test biên null/0/rỗng cho trường tuỳ chọn, timeout tường minh khi DB bị khóa, import không side effect, API report `docs/api-report.txt` khớp `__all__`, nội dung sdist/wheel không có test/secret, thời gian UTC trong schema (sau: T-010; files: tests/test_boundaries.py, tests/test_public_api.py, docs/api-report.txt) — Gate: `PYTHONPATH=src python3 -m unittest tests.test_boundaries tests.test_public_api`
 
 ### Lát 10 — Đối chiếu blueprint
-- [ ] `T-012` Tick/miễn/hoãn từng mục MUST bằng script có bảng ánh xạ: mục đạt có `— Kiểm:` chạy lại được, mục không áp dụng nêu điều kiện, mục cần người đã `loop defer`; chạy `blueprint-status --strict --run` (sau: T-011; files: BLUEPRINT.md, docs/autopilot/) — Gate: `python3 .xtemplates/scripts/xt.py blueprint-status BLUEPRINT.md --strict --run`
+- [x] `T-012` Tick/miễn/hoãn từng mục MUST bằng script có bảng ánh xạ: mục đạt có `— Kiểm:` chạy lại được, mục không áp dụng nêu điều kiện, mục cần người đã `loop defer`; chạy `blueprint-status --run`: mọi lệnh Kiểm của mục đã tick phải xanh. `--strict` còn đỏ có chủ đích cho tới khi chủ dự án xử lý 10 mục đã `loop defer` (sau: T-011; files: BLUEPRINT.md, docs/autopilot/) — Gate: `python3 .xtemplates/scripts/xt.py blueprint-status BLUEPRINT.md --run`
 
 ## Phụ thuộc ngoài
 | Việc | Bên ngoài | Ngày cam kết | Kế hoạch B |

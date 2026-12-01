@@ -64,9 +64,22 @@ class DemoTests(unittest.TestCase):
         self.assertEqual("sqlite", json.loads(out.getvalue())["storage"])
         bad = self.db.parent / "not-a-database.sqlite3"
         bad.write_bytes(b"this is not a sqlite database" * 100)
-        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as raised:
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as raised:
             main(["demo", "--db", str(bad)])
         self.assertEqual(2, raised.exception.code)
+        # One readable line: no traceback, no internal path, no SQL.
+        message = err.getvalue()
+        self.assertEqual(1, len(message.strip().splitlines()), message)
+        self.assertNotRegex(message, r"Traceback|File \"|SELECT |INSERT |/home/|/tmp/")
+
+    def test_cli_unknown_config_file_is_a_clean_error(self) -> None:
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as raised:
+            main(["demo", "--config", str(self.db.parent / "missing.json")])
+        self.assertEqual(2, raised.exception.code)
+        self.assertEqual(1, len(err.getvalue().strip().splitlines()))
+        self.assertNotIn("Traceback", err.getvalue())
 
 
 if __name__ == "__main__":

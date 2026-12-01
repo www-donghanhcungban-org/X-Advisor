@@ -1,25 +1,26 @@
 # PROGRESS.md — X-Advisor
 
-> Giai đoạn hiện tại: G1 lõi tham chiếu offline · Cập nhật: 2026-12-01 · Nhánh: feat/sqlite-persistence-v2
+> Giai đoạn hiện tại: G1 lõi tham chiếu offline · Cập nhật: 2026-12-01 · Nhánh: chore/baseline-must-v2
 
 ## Đang làm
-- PR lưu trữ SQLite cho lõi (docs/autopilot/PLAN.md T-001…T-006, đã qua review độc lập và sửa phát hiện). Nhánh xếp trên main sau khi PR #3 merge.
-- Nhánh kế: chore/baseline-must-v2 (T-007…T-012, sàn MUST của blueprint) xếp trên nhánh này; mở PR sau khi PR này merge (LOOP-STOP-031).
+- Đợt autopilot đã xong mọi việc tự làm được (docs/autopilot/PLAN.md, T-001…T-012). Trạng thái máy: `done-pending-human`.
+- PR #4 (feat/sqlite-persistence-v2, nháp) là PR đáy; nhánh này xếp trên PR #4 nên chưa mở PR (LOOP-STOP-031).
 
 ## Tiếp theo
-1. Người merge PR này; sau đó rebase chore/baseline-must-v2 lên main và mở PR.
-2. Việc người: đổi repo sang public (guard chặn `gh repo edit --visibility`; người tự chạy `! gh repo edit --visibility public --accept-visibility-change-consequences`).
-3. Backlog: adapter PostgreSQL cùng contract test; P0 01 phạm vi nghiệp vụ cần chủ nghiệp vụ.
+1. Người merge PR #4. Sau đó rebase chore/baseline-must-v2 lên main, mở PR, `xt.py pr next`.
+2. Người xử lý 10 mục MUST đã `loop defer`: license (BASE-REPO-004), ruleset (BASE-GATE-007, BASE-REPO-008, BASE-REPO-013), private vulnerability reporting (BASE-SEC-009), Dependabot có PR trong 30 ngày (BASE-DEP-007), workflow theo lịch cho EOL và liên kết ngoài (BASE-DEP-003, BASE-DOC-006), công cụ phát hành và publish (PRF-LIB-001, PRF-LIB-005).
+3. Người đổi repo sang public: guard chặn `gh repo edit --visibility`; tự chạy `! gh repo edit --visibility public --accept-visibility-change-consequences`. `.gitleaksignore` ghi vân tay một dữ liệu giả trong lịch sử (không phải secret thật).
+4. Backlog: adapter PostgreSQL cùng contract test; P0 01 phạm vi nghiệp vụ cần chủ nghiệp vụ; SHOULD của blueprint (914 mục) chưa xét.
 
 ## Quyết định
 - 2026-12-01 Preset `safe` (merge do người, L1) — dự án chưa có pilot, repo có một người duyệt.
-- 2026-12-01 D-001 SQLite thư viện chuẩn sau `Store` protocol, contract test trên cả hai store (docs/autopilot/DECISIONS.md).
-- 2026-12-01 UP042 (StrEnum) bỏ qua có chủ đích: đổi kết quả `str()` của enum đang dùng.
-- Nợ kỹ thuật chấp nhận: `SqliteStore` không phải outbox production (không lease/retry/mã hóa/retention/backup) — hạn trả: trước pilot gửi thật.
+- 2026-12-01 D-001 SQLite thư viện chuẩn sau `Store` protocol (ADR-0001). D-002 dừng ở phạm vi PLAN; D-003 thay D-002 vì Stop hook đòi xử lý MUST: làm thật mục làm được, `[~]` có điều kiện kiểm được, `loop defer` cho mục cần người (docs/autopilot/DECISIONS.md).
+- 2026-12-01 NFC chuẩn hóa văn bản người nhập ở biên, không NFKC, không chuẩn hóa định danh.
+- Nợ kỹ thuật chấp nhận: `SqliteStore` không phải outbox production (không lease/retry/mã hóa/retention/backup) — hạn trả: trước pilot gửi thật. 21 mục MUST `[~] Không áp dụng` dựa trên việc lõi chưa có mạng/env/log/tiền/phát hành; xét lại khi thêm các thứ đó.
 
 ## Bàn giao phiên
-- Commit cuối trên nhánh chính: `5cf7e19` (không ghi SHA của nhánh PR) · CI: chưa chạy cho nhánh này
-- Lệnh kiểm nhanh: `bash .xtemplates/scripts/dev-task.sh gate-fast` → exit 0 (119 test, ruff, mypy)
+- Commit cuối trên nhánh chính: `5cf7e19` (không ghi SHA của nhánh PR) · CI: xanh cho PR #3, chưa chạy cho nhánh này
+- Lệnh kiểm nhanh: `bash .xtemplates/scripts/dev-task.sh gate-fast` → exit 0 (172 test, ruff, mypy); `python3 .xtemplates/scripts/xt.py blueprint-status BLUEPRINT.md --run` → exit 0 (MUST: 41 đạt, 21 không áp dụng, 10 chờ người)
 - Đang chặn: không
 - Việc dở chưa commit: không
-- Câu hỏi cần người: merge PR này; đổi repo sang public.
+- Câu hỏi cần người: merge PR #4; 10 mục MUST ở Tiếp theo mục 2; đổi repo sang public.

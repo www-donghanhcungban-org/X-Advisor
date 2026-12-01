@@ -59,6 +59,13 @@ flowchart TD
 
 Model tạo đề xuất; chương trình quyết định quyền hành động. Hợp đồng tích hợp hỗ trợ mở rộng API, CLI và local theo khả năng, điều kiện sử dụng và chất lượng đã kiểm thử. Không mặc định mọi model có tính năng tương đương.
 
+## Cấu hình, đóng góp và báo lỗi
+
+- **Cấu hình:** lõi không đọc biến môi trường và không có bí mật cần đặt, nên không có `.env.example`. Lệnh `x-advisor demo` nhận `--config <tệp JSON deployment>` và `--db <tệp SQLite>`; `x-advisor --version` in phiên bản. Không có tùy chọn nào nhận mật khẩu hay token trên dòng lệnh.
+- **Yêu cầu và ma trận phiên bản:** Python 3.11+ (CI kiểm 3.11 và 3.13); SQLite 3.37+ cho `SqliteStore`.
+- **Đóng góp:** xem [CONTRIBUTING.md](CONTRIBUTING.md) và [CHANGELOG.md](CHANGELOG.md).
+- **Báo lỗ hổng:** xem [SECURITY.md](SECURITY.md); không mở issue công khai.
+
 ## Tài liệu
 
 - [Kế hoạch phát triển đầy đủ](docs/PLAN.vi.md): toàn văn 17 mục, bảng dữ liệu, đánh giá, chi phí và nguồn.

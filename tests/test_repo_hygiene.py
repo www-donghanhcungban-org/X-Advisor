@@ -94,6 +94,44 @@ class RepoHygieneTests(unittest.TestCase):
         env_files = [p.name for p in ROOT.iterdir() if p.name.startswith(".env") and p.name != ".env.example"]
         self.assertEqual([], env_files)
 
+    def test_readme_has_the_required_sections_and_documents_every_cli_option(self) -> None:
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        for needle in (
+            "Nền tảng tư vấn",  # what it is and for whom
+            "Yêu cầu Python 3.11+",  # environment
+            "python3 -m pip install -e .",  # install
+            "x-advisor demo",  # run
+            "unittest discover -s tests",  # tests
+            "## Cấu hình, đóng góp và báo lỗi",  # configuration and contributing
+            "CONTRIBUTING.md",
+            "SECURITY.md",
+        ):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, readme)
+        main_source = (ROOT / "src" / "x_advisor" / "__main__.py").read_text(encoding="utf-8")
+        for flag in re.findall(r'add_argument\(\s*"(--[a-z-]+)"', main_source):
+            with self.subTest(flag=flag):
+                self.assertIn(flag, readme)
+
+    def test_architecture_decisions_follow_the_template_headings(self) -> None:
+        records = sorted((ROOT / "docs" / "adr").glob("[0-9][0-9][0-9][0-9]-*.md"))
+        self.assertGreaterEqual(len(records), 1)
+        for record in records:
+            text = record.read_text(encoding="utf-8")
+            with self.subTest(record=record.name):
+                self.assertRegex(
+                    text, r"(?m)^status: (proposed|accepted|deprecated|superseded by ADR-\d{4})$"
+                )
+                for heading in (
+                    "## Bối cảnh và vấn đề",
+                    "## Yếu tố quyết định",
+                    "## Các phương án đã cân nhắc",
+                    "## Quyết định",
+                    "### Hệ quả",
+                    "### Xác nhận",
+                ):
+                    self.assertIn(heading, text)
+
     def test_pull_request_template_asks_for_new_dependencies(self) -> None:
         text = (ROOT / ".github" / "pull_request_template.md").read_text(encoding="utf-8")
         self.assertIn("## Phụ thuộc mới", text)
