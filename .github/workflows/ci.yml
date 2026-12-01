@@ -26,19 +26,38 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install dev-only lint and type tools (not runtime dependencies)
         run: python -m pip install ruff==0.17.4 mypy==2.4.1
-      - name: Lint and type-check
+      - name: Format check, lint and type-check
         run: |
-          ruff check src tests
+          ruff format --check src tests .github/scripts
+          ruff check src tests .github/scripts
           python -m mypy src
+      - name: Conventional Commits on the pull request
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: python .github/scripts/check_commits.py "origin/$BASE_REF..HEAD"
+      - name: Internal documentation links
+        # The framework script requires CPython 3.13 or newer.
+        if: matrix.python-version == '3.13'
+        run: python .xtemplates/scripts/check-links.py
       - name: Test domain invariants and provider selection
         run: python -m unittest discover -s tests -v
       - name: Run offline demo
         run: python -m x_advisor demo
+      - name: README commands from a clean copy
+        run: python .github/scripts/readme_smoke.py
+      - name: Build and inspect sdist and wheel contents
+        # Build tooling only; not a runtime dependency. Pinned like the other dev tools.
+        if: matrix.python-version == '3.13'
+        run: |
+          python -m pip install build==1.2.2
+          python .github/scripts/check_package.py
       - name: Check package installation and entrypoint
         run: |
           python -m pip install --no-deps .

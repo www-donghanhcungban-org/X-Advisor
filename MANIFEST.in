@@ -1,0 +1,9 @@
+# sdist chỉ chứa mã gói, README và pyproject: không test, tài liệu kế hoạch, CI hay cấu hình mẫu.
+prune tests
+prune docs
+prune config
+prune .github
+prune .claude
+prune .xtemplates
+prune .autopilot
+global-exclude *.py[cod] .env .env.* *.sqlite3 *.db *.log

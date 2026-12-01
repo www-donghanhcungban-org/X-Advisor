@@ -128,10 +128,13 @@ def migrate(
         raise MigrationError("connection must be in autocommit mode outside a transaction")
     # Foreign keys cannot be toggled inside a transaction, so set them first.
     conn.execute("PRAGMA foreign_keys = ON")
-    if current_version(conn) > latest:
-        raise SchemaTooNewError(
-            f"database schema {current_version(conn)} is newer than supported {latest}",
-        )
+    version = current_version(conn)
+    if version > latest:
+        raise SchemaTooNewError(f"database schema {version} is newer than supported {latest}")
+    if version == goal:
+        # Fast path: already there. Skipping BEGIN IMMEDIATE keeps opening a store from taking
+        # the write lock, so it never waits behind (or stalls) another process's transaction.
+        return version
     while True:
         conn.execute("BEGIN IMMEDIATE")
         try:

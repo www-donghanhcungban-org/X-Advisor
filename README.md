@@ -33,7 +33,7 @@ x-advisor demo --db /tmp/x-advisor-demo.sqlite3   # cùng luồng, lưu bền tr
 | Kiến trúc và backlog | Ranh giới thành phần, lộ trình MVP 4–6 tuần và v1 8–12 tuần theo giả định nhân lực |
 | Danh mục deployment | Lọc theo tenant, loại dữ liệu, khả năng, quyền sử dụng và vị trí thực thi |
 | Provider contract | Giao diện chung và provider DEMO xác định, không kết nối ngoài |
-| Lõi hội thoại | ID ổn định, nhận diện sự kiện trùng, phiên bản hội thoại và bản nháp |
+| Lõi hội thoại | ID ổn định, nhận diện sự kiện trùng, phiên bản hội thoại và bản nháp; văn bản tiếng Việt được chuẩn hóa NFC ở biên (NFD và NFC là cùng một chuỗi) |
 | Lưu trữ | `Store` tách khỏi luật workflow; `InMemoryStore` và `SqliteStore` (thư viện chuẩn, schema có phiên bản, migration lên/xuống, giao dịch `BEGIN IMMEDIATE`) chạy chung một bộ contract test |
 | Duyệt và gửi | Ràng buộc nội dung/người nhận, tiếp quản, nút dừng, kết quả gửi chưa rõ |
 | Kiểm thử | Các tình huống nghiệp vụ và lỗi có thể làm gửi nhầm hoặc vượt ràng buộc |
@@ -58,6 +58,13 @@ flowchart TD
 ```
 
 Model tạo đề xuất; chương trình quyết định quyền hành động. Hợp đồng tích hợp hỗ trợ mở rộng API, CLI và local theo khả năng, điều kiện sử dụng và chất lượng đã kiểm thử. Không mặc định mọi model có tính năng tương đương.
+
+## Cấu hình, đóng góp và báo lỗi
+
+- **Cấu hình:** lõi không đọc biến môi trường và không có bí mật cần đặt, nên không có `.env.example`. Lệnh `x-advisor demo` nhận `--config <tệp JSON deployment>` và `--db <tệp SQLite>`; `x-advisor --version` in phiên bản. Không có tùy chọn nào nhận mật khẩu hay token trên dòng lệnh.
+- **Yêu cầu và ma trận phiên bản:** Python 3.11+ (CI kiểm 3.11 và 3.13); SQLite 3.37+ cho `SqliteStore`.
+- **Đóng góp:** xem [CONTRIBUTING.md](CONTRIBUTING.md) và [CHANGELOG.md](CHANGELOG.md).
+- **Báo lỗ hổng:** xem [SECURITY.md](SECURITY.md); không mở issue công khai.
 
 ## Tài liệu
 

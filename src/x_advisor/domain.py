@@ -1,5 +1,6 @@
 """Immutable reference records; these are not a durable database schema."""
 
+import unicodedata
 from dataclasses import dataclass
 from enum import Enum
 from hashlib import sha256
@@ -9,6 +10,14 @@ from typing import Protocol
 def require_text(value: str, field: str) -> None:
     if not isinstance(value, str) or not value.strip():
         raise ValueError(f"{field} must be a non-empty string")
+
+
+def normalize_text(value: str) -> str:
+    """NFC only (composed Vietnamese letters). Never NFKC, which also folds ligatures and width variants.
+
+    NFC still rewrites singleton canonical equivalents (for example U+2126 OHM SIGN becomes U+03A9).
+    """
+    return unicodedata.normalize("NFC", value)
 
 
 def require_identifier(value: str, field: str) -> None:
@@ -54,6 +63,8 @@ class InboundEvent:
     def __post_init__(self) -> None:
         require_identifier(self.event_id, "event_id")
         require_text(self.text, "text")
+        # Normalize at the boundary so NFD and NFC spellings of the same words are one value.
+        object.__setattr__(self, "text", normalize_text(self.text))
 
 
 @dataclass(frozen=True)

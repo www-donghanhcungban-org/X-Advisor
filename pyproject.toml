@@ -16,6 +16,9 @@ x-advisor = "x_advisor.__main__:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+x_advisor = ["py.typed"]
+
 # Công cụ dev (không phải phụ thuộc runtime): ruff và mypy. Cài khi chạy cổng/CI.
 [tool.ruff]
 target-version = "py311"
@@ -23,9 +26,14 @@ line-length = 110
 src = ["src", "tests"]
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "UP", "B", "SIM"]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "S", "BLE"]
 # UP042: StrEnum đổi kết quả str()/format() của enum đang dùng; giữ (str, Enum) để không đổi hành vi.
 ignore = ["UP042"]
+
+[tool.ruff.lint.per-file-ignores]
+# Test: khởi chạy tiến trình Python con có đối số cố định để thử đua và crash (S603/S607);
+# worker thread phải bắt mọi lỗi để báo về luồng chính thay vì chết im lặng (BLE001).
+"tests/*" = ["S603", "S607", "BLE001"]
 
 [tool.mypy]
 python_version = "3.11"

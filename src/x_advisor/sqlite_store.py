@@ -232,7 +232,8 @@ class SqliteStore:
 
     def get_conversation(self, key: ConversationKey) -> Conversation | None:
         row = self._conn.execute(
-            f"SELECT version, human_owned FROM conversations WHERE {_KEY_MATCH}",
+            # S608: chỉ nối hằng của module và dấu ?; mọi giá trị đi qua tham số SQL.
+            f"SELECT version, human_owned FROM conversations WHERE {_KEY_MATCH}",  # noqa: S608
             _key_values(key),
         ).fetchone()
         if row is None:
@@ -252,7 +253,8 @@ class SqliteStore:
 
     def put_conversation(self, conversation: Conversation) -> None:
         self._conn.execute(
-            f"INSERT INTO conversations ({_KEY_COLUMNS}, version, human_owned) VALUES (?, ?, ?, ?, ?, ?, ?) "
+            # S608: chỉ nối hằng của module và dấu ?; mọi giá trị đi qua tham số SQL.
+            f"INSERT INTO conversations ({_KEY_COLUMNS}, version, human_owned) VALUES (?, ?, ?, ?, ?, ?, ?) "  # noqa: S608
             f"ON CONFLICT ({_KEY_COLUMNS}) DO UPDATE SET "
             "version = excluded.version, human_owned = excluded.human_owned",
             (*_key_values(conversation.key), conversation.version, int(conversation.human_owned)),
@@ -272,20 +274,23 @@ class SqliteStore:
 
     def add_event(self, event: InboundEvent) -> None:
         self._conn.execute(
-            f"INSERT INTO events ({_KEY_COLUMNS}, event_id, text) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            # S608: chỉ nối hằng của module và dấu ?; mọi giá trị đi qua tham số SQL.
+            f"INSERT INTO events ({_KEY_COLUMNS}, event_id, text) VALUES (?, ?, ?, ?, ?, ?, ?)",  # noqa: S608
             (*_key_values(event.key), event.event_id, event.text),
         )
 
     def get_draft(self, draft_id: str) -> Draft | None:
         row = self._conn.execute(
-            f"SELECT {_DRAFT_COLUMNS} FROM drafts WHERE draft_id = ?",
+            # S608: chỉ nối hằng của module và dấu ?; mọi giá trị đi qua tham số SQL.
+            f"SELECT {_DRAFT_COLUMNS} FROM drafts WHERE draft_id = ?",  # noqa: S608
             (draft_id,),
         ).fetchone()
         return None if row is None else _draft_from(row)
 
     def put_draft(self, draft: Draft) -> None:
         self._conn.execute(
-            f"INSERT INTO drafts ({_DRAFT_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+            # S608: chỉ nối hằng của module và dấu ?; mọi giá trị đi qua tham số SQL.
+            f"INSERT INTO drafts ({_DRAFT_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "  # noqa: S608
             "ON CONFLICT (draft_id) DO UPDATE SET "
             "content = excluded.content, conversation_version = excluded.conversation_version, "
             "revision = excluded.revision, state = excluded.state, "
@@ -316,7 +321,8 @@ class SqliteStore:
             where += f" AND {_KEY_MATCH}"
             params += _key_values(key)
         rows = self._conn.execute(
-            f"SELECT {_DRAFT_COLUMNS} FROM drafts WHERE {where} ORDER BY rowid",
+            # S608: chỉ nối hằng của module và dấu ?; mọi giá trị đi qua tham số SQL.
+            f"SELECT {_DRAFT_COLUMNS} FROM drafts WHERE {where} ORDER BY rowid",  # noqa: S608
             params,
         ).fetchall()
         return tuple(_draft_from(row) for row in rows)
@@ -324,7 +330,8 @@ class SqliteStore:
     def has_unresolved_delivery(self, key: ConversationKey) -> bool:
         states = ", ".join("?" for _ in UNRESOLVED_STATES)
         row = self._conn.execute(
-            f"SELECT 1 FROM drafts WHERE state IN ({states}) AND {_KEY_MATCH} LIMIT 1",
+            # S608: chỉ nối hằng của module và dấu ?; mọi giá trị đi qua tham số SQL.
+            f"SELECT 1 FROM drafts WHERE state IN ({states}) AND {_KEY_MATCH} LIMIT 1",  # noqa: S608
             (*(state.value for state in UNRESOLVED_STATES), *_key_values(key)),
         ).fetchone()
         return row is not None

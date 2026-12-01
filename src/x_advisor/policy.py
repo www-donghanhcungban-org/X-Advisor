@@ -4,6 +4,8 @@ from .domain import Conversation, ConversationKey, Draft, DraftState, content_di
 
 
 class PolicyViolation(ValueError):
+    """A send or edit was refused by deterministic policy; ``reason`` is a stable machine code."""
+
     def __init__(self, reason: str) -> None:
         self.reason = reason
         super().__init__(reason)
