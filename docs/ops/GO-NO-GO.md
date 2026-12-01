@@ -1,9 +1,9 @@
 # GO/NO-GO — X-Advisor · phát hành v0.2.0 · 2026-12-01
 
-> Commit: `39dd6727848b` · Blueprint: `xt.py blueprint-status BLUEPRINT.md --strict --run` → exit 0 (MUST mở: 0, lệnh kiểm đỏ: 0, MUST tick không có lệnh kiểm: 0) · CI: PR #22 xanh (`secrets`, `test (3.11)`, `test (3.13)`)
+> Commit: `c2bcf60186cf` · Blueprint: `xt.py blueprint-status BLUEPRINT.md --strict --run` → exit 0 (MUST mở: 0, lệnh kiểm đỏ: 0, MUST tick không có lệnh kiểm: 0) · CI: PR #26 xanh (`secrets`, `test (3.11)`, `test (3.13)`)
 > Người kiểm: agent phiên chính (report-only) và hai reviewer-alt độc lập · Phạm vi: thư viện Python chạy offline (lõi tham chiếu); không có dịch vụ chạy liên tục, UI hay deploy production.
 
-subject: content 1845d75089fa646964f978745bceac9fc4ddf19eedc79da77e245dadf45d77cc
+subject: content a03911921b230523e2af60e4c66310f7865c0d6881ed23fbccdafda8b305698e
 
 ## 1. Đếm
 | Mức | PASS | FAIL | N/A |
@@ -20,7 +20,7 @@ Phần máy: `xt.py release-check` → mọi hàng BLOCKER PASS (`blueprint`, `a
 | 1 | BLOCKER | Build tái lập, không lỗi lint/type, không cờ giấu lỗi | PASS | real-path | `dev-task.sh gate-fast` xanh; CI `test (3.11)` và `test (3.13)` pass | |
 | 2 | BLOCKER | Toàn bộ test xanh | PASS | real-path | `PYTHONPATH=src python3 -m unittest discover -s tests` → 228 test OK; `loop verify --all` XANH (5 Gate, 50 lệnh kiểm) | |
 | 3 | BLOCKER | Blueprint: 0 MUST mở | PASS | real-path | `blueprint-status --strict` exit 0 (50 đạt, 22 `[~] Không áp dụng` có điều kiện xét lại) | |
-| 4 | BLOCKER | Không secret trong repo và lịch sử git | PASS | real-path | CI job `secrets` (gitleaks 8.30.1, toàn lịch sử) pass trên PR #22 | |
+| 4 | BLOCKER | Không secret trong repo và lịch sử git | PASS | real-path | CI job `secrets` (gitleaks 8.30.1, toàn lịch sử) pass trên PR #26 | |
 | 5 | BLOCKER | Phụ thuộc: 0 lỗ hổng cao; license trong allowlist | PASS | asserted-not-measured | Runtime không có phụ thuộc ngoài thư viện chuẩn; `pip-audit` và `osv-scanner` chưa chạy (AUD-DEP-001 🟢 mở) | |
 | 6 | BLOCKER | Kiểm quyền phía server cho thao tác nhạy cảm | N/A | — | Thư viện, không có server; ràng buộc người nhận/tenant do `Advisor` kiểm, test `test_hardening.py` | |
 | 7 | BLOCKER | Threat model mức Cao có biện pháp | N/A | — | Chưa có `THREAT-MODEL.md`; quy mô S, rà bảo mật bằng audit nhóm SEC (0 🔴/🟠 mở) | |
@@ -33,7 +33,7 @@ Phần máy: `xt.py release-check` → mọi hàng BLOCKER PASS (`blueprint`, `a
 | 14 | SHOULD | Release notes và CHANGELOG | PASS | real-path | `CHANGELOG.md` có mục `[Unreleased]`; release-please sinh bản 0.2.0 khi mở lại PR phát hành | |
 | 15 | SHOULD | Runbook do người không xây chạy thử | N/A | — | Chưa có người ngoài chạy thử `docs/OPERATIONS.md` | |
 | 16 | SHOULD | Sự kiện đo có schema | N/A | — | Không có analytics | |
-| 17 | SHOULD | Tài liệu khớp code | N/A | — | `docs/ops/AUDIT-STATUS.md` và `PROGRESS.md` đã cập nhật ở `39dd672`; README/ARCHITECTURE chưa rà lại từng dòng | |
+| 17 | SHOULD | Tài liệu khớp code | N/A | — | `docs/ops/AUDIT-STATUS.md` và `PROGRESS.md` đã cập nhật; README/ARCHITECTURE chưa rà lại từng dòng | |
 | 18 | BLOCKER | Đề xuất "Khi chạy thật" đã được quyết | PASS | real-path | `release-check` hàng `prod_switch` PASS | |
 | 19 | NICE | Dead code/dependency thừa | N/A | — | `vulture` chưa cài | |
 | 20 | SHOULD (S) | Người dùng thử luồng chính trên ứng viên, đọc SPEC và `THREAT-MODEL.md` | — | real-path | `PYTHONPATH=src python3 -m x_advisor demo` chạy được; chưa có người dùng thử | (người điền: tên · ngày) |
