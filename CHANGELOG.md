@@ -11,6 +11,8 @@
 - Cổng ruff và mypy strict; CI ghim SHA cho GitHub Actions.
 - Giấy phép MIT (`LICENSE`, `license = "MIT"` trong `pyproject.toml`), nhất quán với X-Templates; ruleset bảo vệ nhánh mặc định dạng mã ở `.github/rulesets/main.json`.
 
+- Workflow theo lịch kiểm EOL của Python và liên kết ngoài (PR #9); release-please mở PR phát hành từ Conventional Commits, chưa publish lên registry nào (D-005).
+
 ### Changed
 - `takeover` và `resume` idempotent; không tạo draft khi hội thoại `human_owned`; hủy nháp giữ approval và ghi lý do; định danh từ chối khoảng trắng ngoài.
 - Văn bản người nhập (tin của khách, nội dung nháp, bằng chứng đối soát) được chuẩn hóa NFC ở biên trước khi lưu và băm duyệt; định danh kênh vẫn so sánh đúng từng ký tự. Nháp cũ đã duyệt trên nội dung NFD vẫn qua kiểm băm và được gửi nguyên văn; tin khách cũ lưu NFD được đọc lại ở dạng NFC (cùng một chuỗi theo chuẩn Unicode). NFC vẫn đổi một số ký tự tương đương chính tắc (ví dụ U+2126 thành U+03A9).
