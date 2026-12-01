@@ -22,6 +22,7 @@ python3 -m venv .venv
 source .venv/bin/activate
 python3 -m pip install -e .
 x-advisor demo
+x-advisor demo --db /tmp/x-advisor-demo.sqlite3   # cùng luồng, lưu bền trên SQLite (chỉ dữ liệu demo)
 ```
 
 ## Đã có trong PR nền tảng
@@ -33,6 +34,7 @@ x-advisor demo
 | Danh mục deployment | Lọc theo tenant, loại dữ liệu, khả năng, quyền sử dụng và vị trí thực thi |
 | Provider contract | Giao diện chung và provider DEMO xác định, không kết nối ngoài |
 | Lõi hội thoại | ID ổn định, nhận diện sự kiện trùng, phiên bản hội thoại và bản nháp |
+| Lưu trữ | `Store` tách khỏi luật workflow; `InMemoryStore` và `SqliteStore` (thư viện chuẩn, schema có phiên bản, migration lên/xuống, giao dịch `BEGIN IMMEDIATE`) chạy chung một bộ contract test |
 | Duyệt và gửi | Ràng buộc nội dung/người nhận, tiếp quản, nút dừng, kết quả gửi chưa rõ |
 | Kiểm thử | Các tình huống nghiệp vụ và lỗi có thể làm gửi nhầm hoặc vượt ràng buộc |
 | CI | Kiểm thử, demo và kiểm tra cài package trên Python 3.11 và 3.13 |
@@ -73,7 +75,10 @@ Model tạo đề xuất; chương trình quyết định quyền hành động.
 |---|---|
 | `src/x_advisor/domain.py` | Danh tính hội thoại, nháp, duyệt và các trạng thái |
 | `src/x_advisor/policy.py` | Điều kiện phải đúng trước khi gửi |
-| `src/x_advisor/workflow.py` | Luồng tham chiếu trong bộ nhớ |
+| `src/x_advisor/workflow.py` | Luật duyệt/gửi (`Advisor`) trên một `Store`; `InMemoryAdvisor` giữ bản trong bộ nhớ |
+| `src/x_advisor/store.py` | Hợp đồng `Store` và `InMemoryStore` |
+| `src/x_advisor/sqlite_store.py` | `SqliteStore`: lưu bền, nhiều kết nối dùng chung một tệp |
+| `src/x_advisor/migrations.py` | Schema SQLite có phiên bản, migration lên/xuống |
 | `src/x_advisor/models.py` | Yêu cầu và danh mục deployment |
 | `src/x_advisor/providers.py` | Hợp đồng provider và provider giả lập |
 | `src/x_advisor/__main__.py` | Demo offline và CLI |
@@ -82,7 +87,9 @@ Model tạo đề xuất; chương trình quyết định quyền hành động.
 
 ## Giới hạn hiện tại
 
-- Dữ liệu chỉ nằm trong bộ nhớ và mất khi tiến trình dừng. Chưa có giao dịch database, khóa liên tiến trình hoặc outbox bền vững.
+- `InMemoryAdvisor` chỉ nằm trong bộ nhớ, một tiến trình, mất dữ liệu khi dừng; không dùng như hàng đợi hay outbox production.
+- `SqliteStore` bền vững và an toàn khi nhiều kết nối trên một máy dùng chung một tệp (đã thử đua `send`, `receive`, crash sau khi ghi `sending`). Đây vẫn **chưa phải outbox production**: chưa có worker/lease, lịch retry, mã hóa lưu trữ, retention, xóa lan truyền, backup/restore đã diễn tập, hay hỗ trợ nhiều máy. Cần SQLite 3.37 trở lên. Cơ sở dữ liệu thật phải được sao lưu trước khi migration; migration xuống bản cũ xóa dữ liệu và chỉ dành cho phát triển.
+- Công tắc dừng gửi được lưu bền; cơ sở dữ liệu mới mặc định **dừng gửi**, và sau khi restore phải bật lại có chủ đích sau khi đối soát lịch sử gửi. Draft ở trạng thái `sending` sau crash giữ hội thoại cho tới khi đối soát bằng `resolve_delivery`.
 - Chỉ dùng demo trong một tiến trình. Chưa có webhook xác thực, xác thực nhân viên, token rotation hoặc kiểm tra cửa sổ gửi của Zalo.
 - MockProvider không phải AI và không chứng minh chất lượng tiếng Việt hoặc tính đúng của câu trả lời thực tế.
 - Trạng thái `delivery_unknown` giữ hội thoại để tránh gửi lại mù. `resolve_delivery` chỉ ghi kết quả đối soát do người phụ trách xác nhận kèm bằng chứng; việc truy vấn kênh thật, xác thực người đối soát và lưu bền vững chưa được triển khai.
@@ -92,7 +99,7 @@ Model tạo đề xuất; chương trình quyết định quyền hành động.
 ## Bước phát triển tiếp theo
 
 1. Chốt kênh Zalo chính thức, phạm vi dữ liệu và chủ nghiệp vụ.
-2. Xây lớp lưu bền vững, xác thực webhook và job theo hội thoại.
+2. Xác thực webhook, job theo hội thoại có lease/retry, mã hóa, retention và backup (lớp lưu bền `SqliteStore` đã có ở mức tham chiếu; dữ liệu kinh doanh, người dùng và quyền vẫn chưa có).
 3. Tích hợp một provider thật sau khi xác minh phương thức truy cập được phép.
 4. Bổ sung màn hình duyệt, sender có đối soát và kiểm thử các lỗi kênh.
 5. Pilot duyệt nháp rồi mở từng nhóm FAQ đã đạt tiêu chí.

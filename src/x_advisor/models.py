@@ -8,10 +8,10 @@ configuration decision, not an entitlement inferred from a cached login.
 from __future__ import annotations
 
 import json
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
-from typing import Iterable
 
 
 class Transport(str, Enum):
@@ -107,7 +107,11 @@ class Deployment:
         object.__setattr__(self, "allowed_tenants", _string_set(self.allowed_tenants, "allowed_tenants"))
         if isinstance(self.allowed_data_classes, (str, bytes)):
             raise ValueError("allowed_data_classes must be a collection")
-        object.__setattr__(self, "allowed_data_classes", frozenset(DataClass(v) for v in self.allowed_data_classes))
+        object.__setattr__(
+            self,
+            "allowed_data_classes",
+            frozenset(DataClass(v) for v in self.allowed_data_classes),
+        )
         object.__setattr__(self, "input_modalities", _modalities(self.input_modalities))
         _boolean(self.enabled, "enabled")
         _boolean(self.supports_structured_output, "supports_structured_output")
@@ -169,10 +173,12 @@ class DeploymentRegistry:
         object.__setattr__(self, "deployments", deployments)
 
     def eligible(self, requirements: RequestRequirements) -> tuple[Deployment, ...]:
-        return tuple(sorted(
-            (value for value in self.deployments if not rejection_reasons(value, requirements)),
-            key=lambda value: (value.priority, value.id),
-        ))
+        return tuple(
+            sorted(
+                (value for value in self.deployments if not rejection_reasons(value, requirements)),
+                key=lambda value: (value.priority, value.id),
+            )
+        )
 
     def select(self, requirements: RequestRequirements) -> Deployment:
         candidates = self.eligible(requirements)

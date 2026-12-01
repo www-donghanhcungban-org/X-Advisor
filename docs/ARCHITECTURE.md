@@ -55,7 +55,7 @@ Sau restore, sender mặc định tắt đến khi đối soát lịch sử. B�
 
 ## Lựa chọn triển khai
 
-Kiến trúc đích dùng Python, FastAPI, PostgreSQL, pgvector, worker, React và Docker Compose trên Ubuntu. Bắt đầu với một ứng dụng phân mô đun và DB queue. `SKIP LOCKED` có thể phục vụ consumer bảng queue; lease, retry và index vẫn phải được xây dựng. [S29]
+Kiến trúc đích dùng Python, FastAPI, PostgreSQL, pgvector, worker, React và Docker Compose trên Ubuntu. Bắt đầu với một ứng dụng phân mô đun và DB queue. Bản tham chiếu hiện tại có `Store` protocol với `InMemoryStore` và `SqliteStore` (một máy, thư viện chuẩn) chạy chung bộ contract test; adapter PostgreSQL là đề xuất tiếp theo và phải qua đúng bộ test đó. `SqliteStore` không thay thế kiến trúc đích: chưa có worker lease, retry, mã hóa lưu trữ hay retention. `SKIP LOCKED` có thể phục vụ consumer bảng queue; lease, retry và index vẫn phải được xây dựng. [S29]
 
 LiteLLM có thể nằm sau ModelAdapter; native adapter vẫn được phép khi cần khả năng riêng. Không âm thầm bỏ schema hoặc tham số công cụ không hỗ trợ. Redis, workflow engine riêng, Kubernetes và GPU chỉ bổ sung khi đo được nhu cầu. [S24], [S25]
 

@@ -1,6 +1,6 @@
 # Lộ trình phát triển X-Advisor
 
-Lộ trình này chuyển [kế hoạch phiên bản 1.0 ngày 01/12/2026](PLAN.vi.md) thành các mốc và 23 nhóm công việc có thể tạo issue. Bản khởi tạo hiện là nền tảng tham chiếu offline; có mã cho một hợp đồng hoặc kịch bản không có nghĩa cả nhóm P0 tương ứng đã hoàn tất. Trạng thái triển khai và lệnh chạy theo [README](../README.md).
+Lộ trình này chuyển [kế hoạch phiên bản 1.0 ngày 01/12/2026](PLAN.vi.md) thành các mốc và 23 nhóm công việc có thể tạo issue. Bản khởi tạo hiện là nền tảng tham chiếu offline; có mã cho một hợp đồng hoặc kịch bản không có nghĩa cả nhóm P0 tương ứng đã hoàn tất. Ví dụ P0 02–03 mới có hợp đồng `Store` và schema/migration SQLite ở mức fixture offline (đã thử đua và crash trên một máy); chưa có phân quyền, secret reference, retention, backup đã diễn tập hay adapter PostgreSQL. Trạng thái triển khai và lệnh chạy theo [README](../README.md).
 
 ## Phạm vi và giả định
 

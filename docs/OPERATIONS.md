@@ -1,6 +1,6 @@
 # Vận hành X-Advisor
 
-Tài liệu này mô tả quy trình vận hành cần hoàn thiện trước pilot có gửi thật. Nền tảng khởi tạo là bản tham chiếu offline dùng bộ nhớ trong tiến trình, Python 3.11 trở lên và thư viện chuẩn; chưa có server FastAPI, database hoặc kết nối API thật. Xem [README](../README.md) để đối chiếu phạm vi bản hiện tại. Kết quả replay hoặc sender giả lập không chứng minh tài khoản Zalo đã được kết nối hay tin đã được giao.
+Tài liệu này mô tả quy trình vận hành cần hoàn thiện trước pilot có gửi thật. Nền tảng khởi tạo là bản tham chiếu offline dùng bộ nhớ trong tiến trình, Python 3.11 trở lên và thư viện chuẩn; chưa có server FastAPI, database vận hành (chỉ có `SqliteStore` tham chiếu cho một máy) hoặc kết nối API thật. Xem [README](../README.md) để đối chiếu phạm vi bản hiện tại. Kết quả replay hoặc sender giả lập không chứng minh tài khoản Zalo đã được kết nối hay tin đã được giao.
 
 ## Bắt đầu với dữ liệu mẫu
 
@@ -11,7 +11,7 @@ PYTHONPATH=src python3 -m x_advisor demo
 PYTHONPATH=src python3 -m unittest discover -s tests -v
 ```
 
-Hai lệnh này dùng nền tảng offline; dữ liệu trong bộ nhớ không thay thế lưu trữ bền vững. Có thể cài editable theo hướng dẫn README để dùng entry point `x-advisor demo`.
+Hai lệnh này dùng nền tảng offline; dữ liệu trong bộ nhớ không thay thế lưu trữ bền vững. `x-advisor demo --db <tệp>` chạy cùng luồng trên SQLite chỉ với dữ liệu demo và luôn để công tắc dừng gửi ở trạng thái bật khi kết thúc; lệnh từ chối tệp đã chứa tenant khác `demo`. Có thể cài editable theo hướng dẫn README để dùng entry point `x-advisor demo`.
 
 1. Chạy lệnh kiểm thử và demo được công bố trong README bằng fixture không chứa dữ liệu khách thật.
 2. Kiểm tra hội thoại, đề xuất, quyết định duyệt và trạng thái gửi giả lập có truy vết được.
