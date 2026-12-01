@@ -131,6 +131,30 @@ class DeploymentSelectionTests(unittest.TestCase):
             with self.subTest(config=config), self.assertRaises(ValueError):
                 DeploymentRegistry.from_json(json.dumps(config))
 
+    def test_config_rejects_duplicate_keys_and_objects_used_as_collections(self):
+        # AUD-CFG-001: the last duplicate key used to win silently, and a dict was read as its keys.
+        entry = (
+            '{"id": "m", "provider": "mock", "model_id": "x", "transport": "local", '
+            '"execution_location": "local", "enabled": false, "entitlement_status": "verified", '
+            '"allowed_tenants": ["demo"], "allowed_data_classes": ["public"], '
+            '"input_modalities": ["text"], "supports_structured_output": false}'
+        )
+        duplicated = entry.replace('"enabled": false', '"enabled": false, "enabled": true')
+        as_object = entry.replace('["demo"]', '{"demo": 1}')
+        classes_object = entry.replace('["public"]', '{"public": 1}')
+        for text in (duplicated, as_object, classes_object):
+            with self.subTest(entry=text[-120:]), self.assertRaises(ValueError):
+                DeploymentRegistry.from_json(f'{{"schema_version": 1, "deployments": [{text}]}}')
+        top_level = f'{{"schema_version": 1, "schema_version": 1, "deployments": [{entry}]}}'
+        with self.assertRaises(ValueError):
+            DeploymentRegistry.from_json(top_level)
+        self.assertEqual(
+            1,
+            len(
+                DeploymentRegistry.from_json(f'{{"schema_version": 1, "deployments": [{entry}]}}').deployments
+            ),
+        )
+
     def test_example_selects_only_demo_mock_and_has_no_enabled_real_provider(self):
         path = Path(__file__).resolve().parents[1] / "config" / "deployments.example.json"
         registry = DeploymentRegistry.from_json_file(path)
