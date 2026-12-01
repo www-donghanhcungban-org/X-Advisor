@@ -85,7 +85,8 @@ Model tạo đề xuất; chương trình quyết định quyền hành động.
 - Dữ liệu chỉ nằm trong bộ nhớ và mất khi tiến trình dừng. Chưa có giao dịch database, khóa liên tiến trình hoặc outbox bền vững.
 - Chỉ dùng demo trong một tiến trình. Chưa có webhook xác thực, xác thực nhân viên, token rotation hoặc kiểm tra cửa sổ gửi của Zalo.
 - MockProvider không phải AI và không chứng minh chất lượng tiếng Việt hoặc tính đúng của câu trả lời thực tế.
-- Trạng thái `delivery_unknown` được giữ lại để tránh gửi lại mù; luồng đối soát với kênh thật chưa được triển khai.
+- Trạng thái `delivery_unknown` giữ hội thoại để tránh gửi lại mù. `resolve_delivery` chỉ ghi kết quả đối soát do người phụ trách xác nhận kèm bằng chứng; việc truy vấn kênh thật, xác thực người đối soát và lưu bền vững chưa được triển khai.
+- Draft ghi `provenance` (tenant, deployment, model, phiên bản prompt, revision tri thức) để truy vết; trường này không cấp quyền gửi và hiện do bên gọi cung cấp.
 - CI và kiểm thử local không thay thế pilot có người duyệt. Tự gửi chỉ mở sau khi hoàn thành các điều kiện trong kế hoạch.
 
 ## Bước phát triển tiếp theo

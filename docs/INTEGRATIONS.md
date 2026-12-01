@@ -22,7 +22,9 @@ Với OA, 7 ngày là cửa sổ gửi tin tư vấn qua OpenAPI từ tương t�
 4. Quản lý credential và quyền tối thiểu. OA phải có rotation trước pilot. [S08]
 5. Áp điều kiện gửi tại sender; nhận biết người dùng chặn/yêu cầu dừng và takeover.
 6. Chuẩn hóa thành công, lỗi xác định và trạng thái chưa biết kết quả; đối soát thay vì retry mù.
-7. Kiểm thử trên tài khoản và người dùng thử đã được cho phép. Demo offline không thay bằng chứng này.
+7. Sự kiện không có văn bản (sticker, ảnh, tệp) bị lõi từ chối với `ValueError`, nên không tăng version hội thoại. Connector phải tự chuẩn hóa hoặc ghi nhận loại sự kiện này, và quyết định có vô hiệu hóa nháp đang chờ hay không, thay vì bỏ qua âm thầm.
+8. Định danh kênh (tenant, tài khoản, hội thoại, khách, event ID) được so sánh đúng từng ký tự; lõi từ chối khoảng trắng ngoài thay vì tự cắt. Connector phải chuẩn hóa nhất quán trước khi tạo khóa.
+9. Kiểm thử trên tài khoản và người dùng thử đã được cho phép. Demo offline không thay bằng chứng này.
 
 ## Ba nhánh AI độc lập
 
