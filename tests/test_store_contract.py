@@ -227,6 +227,25 @@ class SqliteStoreTests(unittest.TestCase):
         self.assertEqual(0, check.execute("PRAGMA user_version").fetchone()[0])
         self.assertEqual(mode_before, check.execute("PRAGMA journal_mode").fetchone()[0])
 
+    def test_foreign_database_with_a_schema_version_is_refused_before_any_change(self) -> None:
+        # AUD-DATA-001: a stranger's file claiming version 1 (or a newer one) must not get WAL.
+        for version, error in ((1, MigrationError), (LATEST_VERSION + 6, SchemaTooNewError)):
+            with self.subTest(version=version):
+                path = f"{self.path}.v{version}"
+                raw = sqlite3.connect(path, isolation_level=None)
+                raw.execute("CREATE TABLE invoices (id INTEGER PRIMARY KEY, total INTEGER)")
+                raw.execute(f"PRAGMA user_version = {version}")
+                self.assertEqual("delete", raw.execute("PRAGMA journal_mode").fetchone()[0])
+                raw.close()
+                with self.assertRaises(error):
+                    SqliteStore(path)
+                check = sqlite3.connect(path, isolation_level=None)
+                self.addCleanup(check.close)
+                self.assertEqual("delete", check.execute("PRAGMA journal_mode").fetchone()[0])
+                self.assertEqual(version, check.execute("PRAGMA user_version").fetchone()[0])
+                names = {row[0] for row in check.execute("SELECT name FROM sqlite_master")}
+                self.assertEqual({"invoices"}, names)
+
     def test_empty_and_fully_downgraded_databases_are_accepted(self) -> None:
         sqlite3.connect(self.path).close()  # empty file
         store = self.open()
