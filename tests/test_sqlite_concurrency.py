@@ -144,7 +144,8 @@ class ConcurrencyTests(unittest.TestCase):
         # A message that arrived while sending does not recall it; it only blocks the next one.
         final = self.advisor()
         self.assertEqual(DraftState.SENT, final.get_draft("draft-1").state)
-        self.assertEqual(2, final.get_conversation(self.key).version)
+        # One bump when the send started, one for the message that arrived meanwhile.
+        self.assertEqual(3, final.get_conversation(self.key).version)
 
     def test_crash_after_sending_mark_holds_the_conversation_after_reopen(self) -> None:
         self.seed_approved_draft()
@@ -163,7 +164,7 @@ class ConcurrencyTests(unittest.TestCase):
         draft = replacement.create_draft(
             self.key,
             "Trả lời mới",
-            expected_conversation_version=2,
+            expected_conversation_version=reopened.get_conversation(self.key).version,
         )
         with self.assertRaisesRegex(PolicyViolation, "unresolved_delivery"):
             replacement.approve(

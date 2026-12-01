@@ -90,7 +90,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual("mock-message-1", result.provider_message_id)
         self.assertEqual(draft.content, self.sender.messages[0].content)
         self.assertEqual(self.key, self.sender.messages[0].recipient)
-        with self.assertRaisesRegex(PolicyViolation, "not_approved"):
+        with self.assertRaisesRegex(PolicyViolation, "stale_conversation"):
             self.dispatch(draft)
         self.assertEqual(1, len(self.sender.messages))
 
@@ -101,9 +101,34 @@ class WorkflowTests(unittest.TestCase):
         cancelled = self.advisor.get_draft(second.draft_id)
         self.assertEqual(DraftState.CANCELLED, cancelled.state)
         self.assertEqual("superseded_by_send", cancelled.failure_reason)
-        with self.assertRaisesRegex(PolicyViolation, "not_approved"):
+        with self.assertRaisesRegex(PolicyViolation, "stale_conversation"):
             self.dispatch(second)
         self.assertEqual(1, len(self.sender.messages))
+
+    def test_draft_written_for_the_sent_version_cannot_be_created_after_send(self):
+        version = self.advisor.get_conversation(self.key).version
+        self.dispatch(self.approved_draft())
+        with self.assertRaisesRegex(PolicyViolation, "stale_conversation"):
+            self.advisor.create_draft(self.key, "Viết cho bản cũ", expected_conversation_version=version)
+
+    def test_draft_created_while_sender_runs_cannot_be_sent(self):
+        version = self.advisor.get_conversation(self.key).version
+        advisor = self.advisor
+        key = self.key
+        late = {}
+
+        class CreatingSender:
+            def send(self, message):
+                # Created against the version the sender is about to supersede.
+                try:
+                    advisor.create_draft(key, "Viết trong lúc gửi", expected_conversation_version=version)
+                except PolicyViolation as exc:
+                    late["error"] = str(exc)
+                return SendReceipt("m-1")
+
+        self.advisor.send(self.approved_draft().draft_id, CreatingSender(), expected_recipient=self.key)
+        self.assertEqual("stale_conversation", late.get("error"))
+        self.assertEqual((), tuple(self.advisor._store.pending_drafts(self.key)))
 
     def test_exact_duplicate_does_not_invalidate_approval(self):
         draft = self.approved_draft()
@@ -235,7 +260,7 @@ class WorkflowTests(unittest.TestCase):
         replacement = self.advisor.create_draft(
             self.key,
             "Một bản nháp khác",
-            expected_conversation_version=1,
+            expected_conversation_version=self.advisor.get_conversation(self.key).version,
         )
         with self.assertRaisesRegex(PolicyViolation, "unresolved_delivery"):
             self.advisor.approve(
