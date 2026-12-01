@@ -178,6 +178,7 @@ class ConcurrencyTests(unittest.TestCase):
             outcome=DeliveryOutcome.NOT_SENT,
             operator_id="operator-a",
             evidence="Kênh không có tin",
+            expected_recipient=self.key,
         )
         self.assertEqual(DraftState.FAILED, resolved.state)
         replacement.approve(draft.draft_id, "operator-a", expected_revision=1, expected_recipient=self.key)

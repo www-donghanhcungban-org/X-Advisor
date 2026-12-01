@@ -130,6 +130,7 @@ class WorkflowTests(unittest.TestCase):
             draft.draft_id,
             "Nội dung đã sửa",
             expected_revision=draft.revision,
+            expected_recipient=self.key,
         )
         self.assertEqual(2, revised.revision)
         self.assertIsNone(revised.approval)
@@ -161,6 +162,7 @@ class WorkflowTests(unittest.TestCase):
             displayed.draft_id,
             "Nội dung đã đổi ở cửa sổ khác",
             expected_revision=displayed.revision,
+            expected_recipient=self.key,
         )
         with self.assertRaisesRegex(PolicyViolation, "stale_draft_revision"):
             self.advisor.approve(
@@ -181,12 +183,14 @@ class WorkflowTests(unittest.TestCase):
             displayed.draft_id,
             "Nội dung đã sửa ở cửa sổ khác",
             expected_revision=displayed.revision,
+            expected_recipient=self.key,
         )
         with self.assertRaisesRegex(PolicyViolation, "stale_draft_revision"):
             self.advisor.revise_draft(
                 displayed.draft_id,
                 "Chỉnh sửa từ cửa sổ cũ",
                 expected_revision=displayed.revision,
+                expected_recipient=self.key,
             )
         self.assertEqual(current, self.advisor.get_draft(displayed.draft_id))
 

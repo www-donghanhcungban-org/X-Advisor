@@ -94,6 +94,7 @@ class MissingEmptyAndZeroTests(unittest.TestCase):
                     operator_id="op",
                     evidence="đã thấy trên kênh",
                     provider_message_id=missing,
+                    expected_recipient=self.key,
                 )
         self.assertEqual(DraftState.DELIVERY_UNKNOWN, advisor.get_draft(draft.draft_id).state)
 
