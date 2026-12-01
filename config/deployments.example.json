@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "deployments": [
+    {
+      "id": "demo-mock",
+      "provider": "mock",
+      "model_id": "deterministic-template-not-ai",
+      "transport": "local",
+      "execution_location": "local",
+      "enabled": true,
+      "entitlement_status": "verified",
+      "entitlement_note": "Built-in local test double only. No AI service, subscription, token or network is used. Not approved for customer traffic.",
+      "allowed_tenants": ["demo"],
+      "allowed_data_classes": ["public"],
+      "input_modalities": ["text"],
+      "supports_structured_output": true,
+      "priority": 0
+    },
+    {
+      "id": "native-api-example",
+      "provider": "provider-to-be-selected",
+      "model_id": "model-version-to-be-verified",
+      "transport": "api",
+      "execution_location": "cloud",
+      "enabled": false,
+      "entitlement_status": "unverified",
+      "entitlement_note": "Configuration example only; no API implementation is included. Verify business use, data policy, capabilities and credentials before enabling.",
+      "allowed_tenants": [],
+      "allowed_data_classes": [],
+      "input_modalities": ["text"],
+      "supports_structured_output": false,
+      "priority": 100
+    },
+    {
+      "id": "operator-cli-example",
+      "provider": "cli-provider-to-be-selected",
+      "model_id": "cli-model-version-to-be-verified",
+      "transport": "cli",
+      "execution_location": "cloud",
+      "enabled": false,
+      "entitlement_status": "unverified",
+      "entitlement_note": "No CLI execution is implemented. A process running locally may still send data to a cloud model. An existing login does not verify entitlement for customer service.",
+      "allowed_tenants": [],
+      "allowed_data_classes": [],
+      "input_modalities": ["text"],
+      "supports_structured_output": false,
+      "priority": 100
+    },
+    {
+      "id": "local-runtime-example",
+      "provider": "local-runtime-to-be-selected",
+      "model_id": "local-model-version-to-be-verified",
+      "transport": "local",
+      "execution_location": "local",
+      "enabled": false,
+      "entitlement_status": "unverified",
+      "entitlement_note": "No local inference runtime is implemented. Verify model license, runtime behavior, resource limits and capabilities; local selection alone does not audit the entire data pipeline.",
+      "allowed_tenants": [],
+      "allowed_data_classes": [],
+      "input_modalities": ["text"],
+      "supports_structured_output": false,
+      "priority": 100
+    }
+  ]
+}
