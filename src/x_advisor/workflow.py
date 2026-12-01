@@ -214,6 +214,9 @@ class Advisor:
     ) -> Draft:
         """Attempt dispatch once. Unknown outcomes hold this conversation.
 
+        Starting a send cancels every other unsent draft of the same conversation
+        (``superseded_by_send``), so two drafts cannot both reach the customer.
+
         The draft is marked ``sending`` in its own transaction before the sender
         is called, and the sender runs outside any transaction so a slow channel
         never holds a store lock. A crash in between leaves ``sending``, which
@@ -233,6 +236,9 @@ class Advisor:
             self._validate(draft, expected_recipient=expected_recipient)
             sending = replace(draft, state=DraftState.SENDING)
             self._store.put_draft(sending)
+            # One customer-visible message per conversation version: other drafts were
+            # written against the context this send is about to change.
+            self._cancel_pending(draft.key, "superseded_by_send")
         message = OutboundMessage(
             recipient=draft.key,
             content=draft.content,

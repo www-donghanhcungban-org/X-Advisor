@@ -94,6 +94,17 @@ class WorkflowTests(unittest.TestCase):
             self.dispatch(draft)
         self.assertEqual(1, len(self.sender.messages))
 
+    def test_second_approved_draft_is_cancelled_when_first_is_sent(self):
+        first = self.approved_draft()
+        second = self.approved_draft()
+        self.dispatch(first)
+        cancelled = self.advisor.get_draft(second.draft_id)
+        self.assertEqual(DraftState.CANCELLED, cancelled.state)
+        self.assertEqual("superseded_by_send", cancelled.failure_reason)
+        with self.assertRaisesRegex(PolicyViolation, "not_approved"):
+            self.dispatch(second)
+        self.assertEqual(1, len(self.sender.messages))
+
     def test_exact_duplicate_does_not_invalidate_approval(self):
         draft = self.approved_draft()
         self.assertFalse(self.advisor.receive(self.event))
