@@ -7,7 +7,7 @@
 - Dependabot đã mở PR #6 (checkout 7.0.1) và #7 (setup-python 7.1.0), CI xanh; chờ người merge vì đổi workflow.
 
 ## Tiếp theo
-1. Người áp ruleset (guard chặn tôi gọi API tạo ruleset): `! gh api -X POST repos/www-donghanhcungban-org/X-Advisor/rulesets --input .github/rulesets/main.json`. Sau đó đóng BASE-GATE-007, BASE-REPO-008, BASE-REPO-013 bằng lệnh Kiểm đọc ruleset qua API.
+1. (Xong) Ruleset đã áp (id 28466221); BASE-GATE-007, BASE-REPO-008, BASE-REPO-013 đã đóng bằng lệnh Kiểm đọc API. MUST: 46 đạt, 21 miễn, 5 chờ.
 2. Người bật Private vulnerability reporting (Settings → Code security), rồi đóng BASE-SEC-009.
 3. Còn chờ người: workflow theo lịch cho EOL và liên kết ngoài (BASE-DEP-003, BASE-DOC-006), công cụ phát hành và publish (PRF-LIB-001, PRF-LIB-005).
 4. Backlog: adapter PostgreSQL cùng contract test; P0 01 phạm vi nghiệp vụ cần chủ nghiệp vụ; SHOULD của blueprint (914 mục) chưa xét.
