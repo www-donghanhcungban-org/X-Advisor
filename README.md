@@ -39,7 +39,7 @@ x-advisor demo --db /tmp/x-advisor-demo.sqlite3   # cùng luồng, lưu bền tr
 | Kiểm thử | Các tình huống nghiệp vụ và lỗi có thể làm gửi nhầm hoặc vượt ràng buộc |
 | CI | Kiểm thử, demo và kiểm tra cài package trên Python 3.11 và 3.13 |
 
-Các mục trên là nền tảng để phát triển. Model thật, API server, database, webhook, giao diện nhân viên và sender Zalo thuộc các PR tiếp theo.
+Các mục trên là nền tảng để phát triển. Model thật, API server, webhook, giao diện nhân viên và sender Zalo thuộc các PR tiếp theo (kho lưu trữ `SqliteStore` đã có, xem mục dưới).
 
 ## Kiến trúc mục tiêu
 
@@ -101,7 +101,7 @@ Model tạo đề xuất; chương trình quyết định quyền hành động.
 - Công tắc dừng gửi được lưu bền; cơ sở dữ liệu mới mặc định **dừng gửi**, và sau khi restore phải bật lại có chủ đích sau khi đối soát lịch sử gửi. Draft ở trạng thái `sending` sau crash giữ hội thoại cho tới khi đối soát bằng `resolve_delivery`.
 - Chỉ dùng demo trong một tiến trình. Chưa có webhook xác thực, xác thực nhân viên, token rotation hoặc kiểm tra cửa sổ gửi của Zalo.
 - MockProvider không phải AI và không chứng minh chất lượng tiếng Việt hoặc tính đúng của câu trả lời thực tế.
-- Trạng thái `delivery_unknown` giữ hội thoại để tránh gửi lại mù. `resolve_delivery` chỉ ghi kết quả đối soát do người phụ trách xác nhận kèm bằng chứng; việc truy vấn kênh thật, xác thực người đối soát và lưu bền vững chưa được triển khai.
+- Trạng thái `delivery_unknown` giữ hội thoại để tránh gửi lại mù. `resolve_delivery` chỉ ghi kết quả đối soát do người phụ trách xác nhận kèm bằng chứng; việc truy vấn kênh thật và xác thực người đối soát chưa được triển khai (kết quả đối soát được lưu ở `SqliteStore`, nhưng `operator_id` vẫn là chuỗi do bên gọi cung cấp). Nếu nhà cung cấp nhận tin sau khi người vận hành đã chốt `NOT_SENT`, nháp quay lại `delivery_unknown` kèm `provider_message_id` và hội thoại tiếp tục bị giữ.
 - Draft ghi `provenance` (tenant, deployment, model, phiên bản prompt, revision tri thức) để truy vết; trường này không cấp quyền gửi và hiện do bên gọi cung cấp.
 - CI và kiểm thử local không thay thế pilot có người duyệt. Tự gửi chỉ mở sau khi hoàn thành các điều kiện trong kế hoạch.
 

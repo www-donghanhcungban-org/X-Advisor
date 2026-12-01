@@ -7,7 +7,7 @@
 > Không làm: connector/webhook thật, API server, xác thực nhân viên, retention/xóa lan truyền, nhập dữ liệu sản phẩm, gọi AI thật, outbox production. Phần P0 01 (phạm vi nghiệp vụ) cần chủ nghiệp vụ nên không thuộc kế hoạch này.
 
 ## Mục tiêu của kế hoạch này
-Tách luật workflow khỏi nơi lưu (Store), thêm SqliteStore bằng thư viện chuẩn với schema có phiên bản và migration lên/xuống, giữ nguyên mọi bất biến (duyệt gắn chính xác, takeover, kill switch mặc định tắt, `delivery_unknown`). Đây là một phần của P0 02–03 trong `docs/ROADMAP.md`; tài liệu vẫn nói rõ đây chưa phải outbox production.
+Tách luật workflow khỏi nơi lưu (Store), thêm SqliteStore bằng thư viện chuẩn với schema có phiên bản và migration lên/xuống, giữ nguyên mọi bất biến (duyệt gắn chính xác, takeover, công tắc dừng gửi mặc định bật (gửi bị dừng), `delivery_unknown`). Đây là một phần của P0 02–03 trong `docs/ROADMAP.md`; tài liệu vẫn nói rõ đây chưa phải outbox production.
 
 ## Ngân sách (4 con số)
 - Số vòng tối đa: bỏ trống (mặc định `--single-session`)
@@ -49,7 +49,7 @@ Tách luật workflow khỏi nơi lưu (Store), thêm SqliteStore bằng thư vi
 
 ### Lát 3 — SQLite
 - [x] `T-003` Schema versioned + migration lên/xuống (`migrations.py`): từ chối DB có phiên bản mới hơn mã, foreign_keys bật, ca biên: DB rỗng, chạy lại lũy đẳng, xuống bản 0 (sau: T-002; files: src/x_advisor/migrations.py, tests/test_migrations.py) — Gate: `PYTHONPATH=src python3 -m unittest tests.test_migrations`
-- [x] `T-004` `SqliteStore`: giao dịch `BEGIN IMMEDIATE`, dedupe sự kiện bằng UNIQUE, kill switch lưu bền và mặc định tắt trên DB mới; chạy lại toàn bộ test workflow trên cả hai store (contract test) (sau: T-003; topo: review; files: src/x_advisor/sqlite_store.py, tests/test_store_contract.py) — Gate: `PYTHONPATH=src python3 -m unittest discover -s tests -p test_store_contract.py`
+- [x] `T-004` `SqliteStore`: giao dịch `BEGIN IMMEDIATE`, dedupe sự kiện bằng UNIQUE, công tắc dừng gửi lưu bền và mặc định bật (gửi bị dừng) trên DB mới; chạy lại toàn bộ test workflow trên cả hai store (contract test) (sau: T-003; topo: review; files: src/x_advisor/sqlite_store.py, tests/test_store_contract.py) — Gate: `PYTHONPATH=src python3 -m unittest discover -s tests -p test_store_contract.py`
 - [x] `T-005` Đồng thời và crash: hai kết nối đua `send` một draft → sender gọi đúng một lần; crash sau khi ghi `sending` → mở lại vẫn giữ hội thoại; replay sự kiện sau mở lại không nhân đôi; sender không giữ khóa DB khi gọi ra ngoài (sau: T-004; topo: review; exec: deep; files: tests/test_sqlite_concurrency.py, src/x_advisor/workflow.py) — Gate: `PYTHONPATH=src python3 -m unittest tests.test_sqlite_concurrency`
 
 ### Lát 4 — Tài liệu và demo
