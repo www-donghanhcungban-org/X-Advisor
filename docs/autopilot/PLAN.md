@@ -45,7 +45,7 @@ Tách luật workflow khỏi nơi lưu (Store), thêm SqliteStore bằng thư vi
 - [x] `T-001` Cấu hình ruff + mypy (strict vừa phải) trong pyproject, điền `lint`/`typecheck` ở xt.yaml, thêm bước CI; sửa mọi lỗi hiện có không đổi hành vi (files: pyproject.toml, xt.yaml, .github/workflows/ci.yml, src/, tests/) — Gate: `ruff check src tests && python3 -m mypy src`
 
 ### Lát 2 — Tách Store
-- [ ] `T-002` Tách luật khỏi nơi lưu: `Store` protocol + `InMemoryStore`, `Advisor(store)` giữ API cũ, `InMemoryAdvisor` là Advisor(InMemoryStore); 53 test cũ xanh nguyên văn (sau: T-001; files: src/x_advisor/workflow.py, src/x_advisor/store.py, tests/) — Gate: `PYTHONPATH=src python3 -m unittest discover -s tests`
+- [x] `T-002` Tách luật khỏi nơi lưu: `Store` protocol + `InMemoryStore`, `Advisor(store)` giữ API cũ, `InMemoryAdvisor` là Advisor(InMemoryStore); 53 test cũ xanh nguyên văn (sau: T-001; files: src/x_advisor/workflow.py, src/x_advisor/store.py, tests/) — Gate: `PYTHONPATH=src python3 -m unittest discover -s tests`
 
 ### Lát 3 — SQLite
 - [ ] `T-003` Schema versioned + migration lên/xuống (`migrations.py`): từ chối DB có phiên bản mới hơn mã, foreign_keys bật, ca biên: DB rỗng, chạy lại lũy đẳng, xuống bản 0 (sau: T-002; files: src/x_advisor/migrations.py, tests/test_migrations.py) — Gate: `PYTHONPATH=src python3 -m unittest tests.test_migrations`
