@@ -237,8 +237,12 @@ class Advisor:
             sending = replace(draft, state=DraftState.SENDING)
             self._store.put_draft(sending)
             # One customer-visible message per conversation version: other drafts were
-            # written against the context this send is about to change.
+            # written against the context this send is about to change. Cancelling the
+            # existing ones is not enough; bumping the version also makes drafts created
+            # while the sender runs, or after it returns, fail as ``stale_conversation``.
             self._cancel_pending(draft.key, "superseded_by_send")
+            conversation = self.get_conversation(draft.key)
+            self._store.put_conversation(replace(conversation, version=conversation.version + 1))
         message = OutboundMessage(
             recipient=draft.key,
             content=draft.content,

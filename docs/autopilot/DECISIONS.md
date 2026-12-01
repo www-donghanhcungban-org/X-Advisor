@@ -50,3 +50,10 @@
 - Chọn: L3: máy merge ghim head theo làn khi CI xanh; chỉ ngoại lệ cứng do người
 - Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: chủ dự án quyết định rõ; repo chưa có dữ liệu thật hay gửi tin thật; ruleset bắt buộc PR và CI xanh nên vẫn có cổng máy; `merge_hard_exceptions` giữ human nên auth, tiền, PII vẫn do người. PR chạm hook, workflow, ruleset, `xt.yaml` vào làn chuẩn: cần một lượt review AI sạch ở head, rồi MÁY tự merge (đã kiểm bằng `merge-check --pr-json`: verdict `review`, không phải `human`)
 - Đường lùi: Đặt lại merge_autonomy: L1 trong xt.yaml bằng một PR. Lưu ý: `merge_autonomy` không nằm trong khoá bị chặn cứng, nên sau L3 một PR đổi nó hay `merge_review` cũng do máy merge sau một review sạch. Muốn giữ người cho PR đổi cổng/CI/hook: thêm glob vào `merge_risk_paths` bằng một quyết định D mới
+
+### D-008 · 2026-12-01T16:23:01+00:00 · Mỗi bản hội thoại gửi được bao nhiêu tin?
+
+- Phương án: (1) Nhiều tin trên một bản hội thoại (hành vi cũ) · (2) Một tin; send tăng version và huỷ nháp khác
+- Chọn: Một tin; send tăng version và huỷ nháp khác
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: nháp viết cho ngữ cảnh cũ không được tới khách; cách hiểu chặt hơn. Test hai ca (nháp có sẵn, nháp tạo trong lúc gửi).
+- Đường lùi: Bỏ lệnh tăng version và _cancel_pending trong Advisor.send; sửa 5 test trong tests/
