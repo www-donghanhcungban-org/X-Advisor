@@ -30,7 +30,8 @@ def require_clean_text(value: str, field: str) -> None:
         raise ValueError(f"{field} must be valid Unicode text (no lone surrogates)") from None
     if "\x00" in value:
         raise ValueError(f"{field} must not contain NUL")
-    if all(unicodedata.category(ch) == "Cf" or ch.isspace() for ch in value):
+    # Cf = format, M* = combining marks (alone they render nothing), plus whitespace.
+    if all(unicodedata.category(ch) in ("Cf", "Mn", "Me", "Mc") or ch.isspace() for ch in value):
         raise ValueError(f"{field} must be a non-empty string")
 
 
