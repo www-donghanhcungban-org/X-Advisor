@@ -3,12 +3,12 @@
 > Giai đoạn hiện tại: pha harden (`/complete`), cổng ký bước 5 đang chạy · Cập nhật: 2026-12-01 · Nhánh: chore/sign-gate-2026-12-01
 
 ## Đang làm
-- Cổng ký: `loop verify --all` XANH trên `8dd1042`; hai reviewer-alt rà diff tích luỹ từ `9d6854e`: không 🔴, một 🟠 (AUD-CODE-002 chưa đóng hẳn) đã sửa trong PR #19 (nhánh này), thêm 6 🟢 vào sổ (CODE-011/012/013, DATA-006/007, CI-003).
-- Còn thiếu để GO: PR #19 merge, audit delta cập nhật SHA quét, `release-check`, `GO-NO-GO.md` (người ký §5), `feedback add`/`collect`.
+- Cổng ký: `loop verify --all` XANH trên `8dd1042`; hai reviewer-alt rà diff tích luỹ từ `9d6854e`: không 🔴, một 🟠 (AUD-CODE-002 chưa đóng hẳn) đã sửa trong PR #20 (nhánh này); release-please tạo lại PR phát hành thành #19 (chưa merge, không có CI), thêm 6 🟢 vào sổ (CODE-011/012/013, DATA-006/007, CI-003).
+- Còn thiếu để GO: PR #20 merge, audit delta cập nhật SHA quét, `release-check`, `GO-NO-GO.md` (người ký §5), `feedback add`/`collect`.
 - `main` ở `8dd1042`; PR #8–#18 đã merge. PR #17 (release 0.2.0) đã đóng để khỏi chặn #18; release-please tạo lại sau.
 
 ## Tiếp theo
-1. Mở PR #19 nháp (nhánh này), `pr next`, người merge (guard quá hạn khi quét `gh api …/merge`: người tự chạy lệnh ghim head).
+1. Mở PR #20 nháp (nhánh này), `pr next`, người merge (guard quá hạn khi quét `gh api …/merge`: người tự chạy lệnh ghim head).
 2. Sau merge: `/audit delta` ghi SHA quét mới, `release-check`; AUD-XFEAT-001 đóng khi release-please tạo lại PR phát hành và nó xử lý được (PR bot không có CI: người mở lại PR để kích CI).
 3. `GO-NO-GO.md` theo mẫu, người ký §5; sau đó `feedback add` (guard quá hạn khi quét lệnh merge, lần ba) và `feedback collect`.
 4. Backlog: 🟢 còn mở (DEP-001, CODE-007/008/009/011/012/013, CI-002/003, DATA-004/006/007, ARCH-001, HAR-004); adapter PostgreSQL; P0 01 cần chủ nghiệp vụ; SHOULD của blueprint (914 mục) chưa xét.
@@ -26,4 +26,4 @@
 - Lệnh kiểm nhanh: `bash .xtemplates/scripts/dev-task.sh gate-fast` → exit 0; `python3 .xtemplates/scripts/xt.py audit check docs/ops/AUDIT-STATUS.md` → exit 0
 - Đang chặn: guard quá hạn khi quét `gh api …/merge` (người tự chạy merge); chữ ký §5 GO-NO-GO là của người
 - Việc dở chưa commit: sửa `send` + test + sổ + PROGRESS trên nhánh này (đang commit)
-- Câu hỏi cần người: merge #19; ký §5 khi `release-check` GO
+- Câu hỏi cần người: merge #20; ký §5 khi `release-check` GO
