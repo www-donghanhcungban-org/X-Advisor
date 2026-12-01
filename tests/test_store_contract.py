@@ -129,6 +129,7 @@ class SqliteStoreTests(unittest.TestCase):
             outcome=DeliveryOutcome.NOT_SENT,
             operator_id="op",
             evidence="đã đối soát",
+            expected_recipient=self.key,
         )
         self.assertEqual(resolved, Advisor(self.open()).get_draft(draft.draft_id))
         self.assertEqual("đã đối soát", resolved.resolution.evidence)

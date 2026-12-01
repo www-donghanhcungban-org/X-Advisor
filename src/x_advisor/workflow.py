@@ -110,11 +110,14 @@ class Advisor:
         content: str,
         *,
         expected_revision: int,
+        expected_recipient: ConversationKey,
     ) -> Draft:
         require_text(content, "content")
         content = normalize_text(content)
         with self._store.transaction():
             draft = self.get_draft(draft_id)
+            if expected_recipient != draft.key:
+                raise PolicyViolation("recipient_mismatch")
             if expected_revision != draft.revision:
                 raise PolicyViolation("stale_draft_revision")
             if draft.state not in (DraftState.DRAFT, DraftState.APPROVED):
@@ -268,6 +271,7 @@ class Advisor:
         outcome: DeliveryOutcome,
         operator_id: str,
         evidence: str,
+        expected_recipient: ConversationKey,
         provider_message_id: str | None = None,
     ) -> Draft:
         """Record a human reconciliation of an unknown outcome; this never resends.
@@ -276,6 +280,8 @@ class Advisor:
         authenticated UI must establish ``operator_id`` in production. Confirming
         ``SENT`` requires the provider message ID; ``NOT_SENT`` releases the
         conversation hold but does not revive the draft, so a new draft is needed.
+        ``expected_recipient`` must equal the draft's recipient, as for ``approve``
+        and ``send``, so one conversation's operator cannot release another's hold.
         """
         require_identifier(operator_id, "operator_id")
         require_text(evidence, "evidence")
@@ -283,6 +289,8 @@ class Advisor:
         outcome = DeliveryOutcome(outcome)
         with self._store.transaction():
             draft = self.get_draft(draft_id)
+            if expected_recipient != draft.key:
+                raise PolicyViolation("recipient_mismatch")
             if draft.state not in (DraftState.DELIVERY_UNKNOWN, DraftState.SENDING):
                 raise PolicyViolation("delivery_not_unresolved")
             resolution = DeliveryResolution(outcome, operator_id, evidence)

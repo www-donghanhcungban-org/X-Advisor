@@ -81,6 +81,7 @@ class HardeningTests(unittest.TestCase):
             outcome=DeliveryOutcome.NOT_SENT,
             operator_id="operator-a",
             evidence="Lịch sử kênh không có tin này",
+            expected_recipient=self.key,
         )
         self.assertEqual(DraftState.FAILED, resolved.state)
         self.assertEqual("confirmed_not_sent", resolved.failure_reason)
@@ -105,6 +106,7 @@ class HardeningTests(unittest.TestCase):
                 outcome=DeliveryOutcome.SENT,
                 operator_id="operator-a",
                 evidence="Thấy trên kênh",
+                expected_recipient=self.key,
             )
         self.assertEqual(DraftState.DELIVERY_UNKNOWN, self.advisor.get_draft(unknown.draft_id).state)
         resolved = self.advisor.resolve_delivery(
@@ -113,6 +115,7 @@ class HardeningTests(unittest.TestCase):
             operator_id="operator-a",
             evidence="Thấy trên kênh",
             provider_message_id="msg-77",
+            expected_recipient=self.key,
         )
         self.assertEqual(DraftState.SENT, resolved.state)
         self.assertEqual("msg-77", resolved.provider_message_id)
@@ -126,6 +129,7 @@ class HardeningTests(unittest.TestCase):
                 outcome=DeliveryOutcome.NOT_SENT,
                 operator_id="operator-a",
                 evidence="  ",
+                expected_recipient=self.key,
             )
         with self.assertRaises(ValueError):
             self.advisor.resolve_delivery(
@@ -133,12 +137,14 @@ class HardeningTests(unittest.TestCase):
                 outcome="maybe",
                 operator_id="operator-a",
                 evidence="x",
+                expected_recipient=self.key,
             )
         self.advisor.resolve_delivery(
             unknown.draft_id,
             outcome=DeliveryOutcome.NOT_SENT,
             operator_id="operator-a",
             evidence="x",
+            expected_recipient=self.key,
         )
         with self.assertRaisesRegex(PolicyViolation, "delivery_not_unresolved"):
             self.advisor.resolve_delivery(
@@ -146,6 +152,7 @@ class HardeningTests(unittest.TestCase):
                 outcome=DeliveryOutcome.NOT_SENT,
                 operator_id="operator-a",
                 evidence="x",
+                expected_recipient=self.key,
             )
         with self.assertRaises(UnknownDraftError):
             self.advisor.resolve_delivery(
@@ -153,6 +160,7 @@ class HardeningTests(unittest.TestCase):
                 outcome=DeliveryOutcome.NOT_SENT,
                 operator_id="operator-a",
                 evidence="x",
+                expected_recipient=self.key,
             )
 
     def test_operator_resolution_during_send_is_never_overwritten_by_the_late_result(self):
@@ -174,6 +182,7 @@ class HardeningTests(unittest.TestCase):
                             operator_id="operator-b",
                             evidence="đối soát trong lúc gửi",
                             provider_message_id=_id,
+                            expected_recipient=_draft.key,
                         )
                         if isinstance(_late, Exception):
                             raise _late
@@ -195,15 +204,79 @@ class HardeningTests(unittest.TestCase):
                 operator_id="operator-a",
                 evidence="x",
                 provider_message_id="m",
+                expected_recipient=self.key,
             )
         self.assertEqual(DraftState.APPROVED, self.advisor.get_draft(draft.draft_id).state)
+
+    def test_revise_and_resolve_require_the_expected_recipient(self):
+        key_b = ConversationKey("tenant-b", "mock", "account-b", "chat-b", "customer-b")
+        self.advisor.receive(InboundEvent(key_b, "b1", "Xin chào từ B"))
+        draft_b = self.advisor.create_draft(
+            key_b,
+            "Nội dung của B",
+            expected_conversation_version=self.advisor.get_conversation(key_b).version,
+        )
+        approved_b = self.advisor.approve(
+            draft_b.draft_id,
+            "operator-b",
+            expected_revision=draft_b.revision,
+            expected_recipient=key_b,
+        )
+        with self.assertRaisesRegex(PolicyViolation, "recipient_mismatch"):
+            self.advisor.revise_draft(
+                approved_b.draft_id,
+                "Bị tenant A ghi đè",
+                expected_revision=approved_b.revision,
+                expected_recipient=self.key,
+            )
+        self.assertEqual(approved_b, self.advisor.get_draft(approved_b.draft_id))
+
+        sent_b = self.advisor.send(
+            approved_b.draft_id, FailingSender(RuntimeError("timeout")), expected_recipient=key_b
+        )
+        self.assertEqual(DraftState.DELIVERY_UNKNOWN, sent_b.state)
+        hold_before = self.advisor.get_conversation(key_b)
+        with self.assertRaisesRegex(PolicyViolation, "recipient_mismatch"):
+            self.advisor.resolve_delivery(
+                sent_b.draft_id,
+                outcome=DeliveryOutcome.NOT_SENT,
+                operator_id="operator-a",
+                evidence="Tenant A cố giải phóng hold của B",
+                expected_recipient=self.key,
+            )
+        self.assertEqual(sent_b, self.advisor.get_draft(sent_b.draft_id))
+        self.assertEqual(hold_before, self.advisor.get_conversation(key_b))
+
+        resolved = self.advisor.resolve_delivery(
+            sent_b.draft_id,
+            outcome=DeliveryOutcome.NOT_SENT,
+            operator_id="operator-b",
+            evidence="Đối soát đúng người nhận",
+            expected_recipient=key_b,
+        )
+        self.assertEqual(DraftState.FAILED, resolved.state)
+
+        fresh = self.advisor.create_draft(
+            key_b,
+            "Bản mới",
+            expected_conversation_version=self.advisor.get_conversation(key_b).version,
+        )
+        revised = self.advisor.revise_draft(
+            fresh.draft_id, "Bản mới sửa", expected_revision=fresh.revision, expected_recipient=key_b
+        )
+        self.assertEqual(2, revised.revision)
 
     # --- provenance --------------------------------------------------------
 
     def test_provenance_is_kept_through_revision_and_send(self):
         provenance = Provenance("tenant-a", "dep-1", "model-x", "prompt-v1", "kb-3")
         draft = self.draft(provenance=provenance)
-        revised = self.advisor.revise_draft(draft.draft_id, "Sửa", expected_revision=1)
+        revised = self.advisor.revise_draft(
+            draft.draft_id,
+            "Sửa",
+            expected_revision=1,
+            expected_recipient=self.key,
+        )
         self.assertEqual(provenance, revised.provenance)
         approved = self.approve(revised)
         sent = self.advisor.send(approved.draft_id, OkSender(), expected_recipient=self.key)
