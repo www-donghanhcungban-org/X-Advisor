@@ -293,6 +293,11 @@ class SqliteStore:
         ).fetchone()
         return row is not None
 
+    def tenant_ids(self) -> frozenset[str]:
+        """Tenants that have a conversation here; lets tools refuse a database they do not own."""
+        rows = self._conn.execute("SELECT DISTINCT tenant_id FROM conversations").fetchall()
+        return frozenset(row[0] for row in rows)
+
     def kill_switch(self) -> bool:
         """Dispatch is paused unless an operator explicitly disabled the switch."""
         row = self._conn.execute("SELECT value FROM settings WHERE name = 'kill_switch'").fetchone()

@@ -53,7 +53,7 @@ Tách luật workflow khỏi nơi lưu (Store), thêm SqliteStore bằng thư vi
 - [x] `T-005` Đồng thời và crash: hai kết nối đua `send` một draft → sender gọi đúng một lần; crash sau khi ghi `sending` → mở lại vẫn giữ hội thoại; replay sự kiện sau mở lại không nhân đôi; sender không giữ khóa DB khi gọi ra ngoài (sau: T-004; topo: review; exec: deep; files: tests/test_sqlite_concurrency.py, src/x_advisor/workflow.py) — Gate: `PYTHONPATH=src python3 -m unittest tests.test_sqlite_concurrency`
 
 ### Lát 4 — Tài liệu và demo
-- [ ] `T-006` Demo `--db <tệp>` chạy trên SQLite; cập nhật README/ARCHITECTURE/ROADMAP trung thực về phần đã có và chưa có (sau: T-005; files: src/x_advisor/__main__.py, README.md, docs/) — Gate: `PYTHONPATH=src python3 -m x_advisor demo --db /tmp/xadv-demo.sqlite3 > /dev/null && PYTHONPATH=src python3 -m unittest discover -s tests`
+- [x] `T-006` Demo `--db <tệp>` chạy trên SQLite; cập nhật README/ARCHITECTURE/ROADMAP trung thực về phần đã có và chưa có (sau: T-005; files: src/x_advisor/__main__.py, README.md, docs/) — Gate: `PYTHONPATH=src python3 -m x_advisor demo --db /tmp/xadv-demo.sqlite3 > /dev/null && PYTHONPATH=src python3 -m unittest discover -s tests`
 
 ## Phụ thuộc ngoài
 | Việc | Bên ngoài | Ngày cam kết | Kế hoạch B |
