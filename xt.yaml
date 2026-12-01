@@ -28,7 +28,7 @@ test_fast: "PYTHONPATH=src python3 -m unittest discover -s tests" # test liên q
 # test_unit: ""
 # test_combine: ""
 # merge_autonomy: L3 = máy merge ghim head theo làn · L2 = chỉ làn nhanh · L1 = người merge (ADR-0015, D-122)
-merge_autonomy: L1
+merge_autonomy: L3
 # Không bắt buộc review để merge; đặt required nếu dự án cần review.
 merge_review: optional
 merge_risk_paths: "" # glob thêm vào đường dẫn nhạy cảm (ngoại lệ cứng), cách nhau dấu phẩy
