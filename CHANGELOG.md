@@ -2,6 +2,22 @@
 
 Định dạng theo [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/). Dự án dùng [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html); các bản `0.y.z` chưa ổn định và API có thể đổi.
 
+## [0.2.0](https://github.com/www-donghanhcungban-org/X-Advisor/compare/v0.1.0...v0.2.0) (2026-12-01)
+
+
+### Added
+
+* khởi tạo X-Advisor và kế hoạch phát triển đa mô hình ([#1](https://github.com/www-donghanhcungban-org/X-Advisor/issues/1)) ([815679c](https://github.com/www-donghanhcungban-org/X-Advisor/commit/815679ca8852b6fee8e0f7fc506d633328789c8f))
+* lưu trữ SQLite sau Store protocol, cổng ruff và mypy ([#4](https://github.com/www-donghanhcungban-org/X-Advisor/issues/4)) ([d688843](https://github.com/www-donghanhcungban-org/X-Advisor/commit/d688843e30a13aeae87f638a9fcde3977efaf356))
+
+
+### Fixed
+
+* huỷ nháp còn lại khi một nháp bắt đầu gửi (AUD-CODE-002) ([#16](https://github.com/www-donghanhcungban-org/X-Advisor/issues/16)) ([e3bc75a](https://github.com/www-donghanhcungban-org/X-Advisor/commit/e3bc75a12e64c9cfe0833bd3cf93ce151b39da81))
+* lô 🟢 audit (HAR-001/003, DATA-002/003, CODE-010) ([#18](https://github.com/www-donghanhcungban-org/X-Advisor/issues/18)) ([8dd1042](https://github.com/www-donghanhcungban-org/X-Advisor/commit/8dd1042e4f38b438c8efdb467883e848e8b6baa9))
+* siết workflow duyệt và đối soát gửi sau rà soát PR [#1](https://github.com/www-donghanhcungban-org/X-Advisor/issues/1) ([#3](https://github.com/www-donghanhcungban-org/X-Advisor/issues/3)) ([5cf7e19](https://github.com/www-donghanhcungban-org/X-Advisor/commit/5cf7e197d0afe220f5c9f34757f1d5a3f24a481b))
+* sửa 5 phát hiện 🟠 và 🟢 gom được từ audit 2026-12-01 ([#14](https://github.com/www-donghanhcungban-org/X-Advisor/issues/14)) ([ec2cada](https://github.com/www-donghanhcungban-org/X-Advisor/commit/ec2cada2351baf919874930ebc15bbfb750d027b))
+
 ## [Unreleased]
 
 ### Added
