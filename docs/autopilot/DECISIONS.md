@@ -22,3 +22,10 @@
 - Chọn: PLAN-baseline: làm thật mục làm được, [~] có điều kiện thật cho mục không áp dụng, loop defer cho mục cần người
 - Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: bằng chứng máy thay lời khai (P1); thay D-002 vì Stop hook của dự án đòi xử lý các mục MUST; giữ nguyên ranh giới quyền chủ dự án (license, ruleset, publish)
 - Đường lùi: Bỏ PLAN-baseline, quay về D-002 và chờ chủ dự án chạy /complete
+
+### D-004 · 2026-12-01T09:48:18+00:00 · License và bảo vệ nhánh cho repo public X-Advisor (chủ dự án ủy quyền: 'bạn tự quyết đi')
+
+- Phương án: (1) MIT như X-Templates + ruleset main bắt buộc PR và check test, chặn force-push và xóa · (2) Giữ mặc định không license, không ruleset
+- Chọn: MIT như X-Templates + ruleset main bắt buộc PR và check test, chặn force-push và xóa
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: chủ dự án đã ủy quyền; MIT nhất quán với tiền lệ của chính chủ (X-Templates, Copyright www-donghanhcungban-org); không có license thì người dùng không có quyền hợp pháp; ruleset là đường lùi được và khớp BASE-REPO-008
+- Đường lùi: Xóa LICENSE (hoặc đổi license bằng PR), xóa ruleset trong Settings

@@ -105,6 +105,15 @@ class RepoHygieneTests(unittest.TestCase):
         env_files = [n for n in names if n.startswith(".env") and n != ".env.example"]
         self.assertEqual([], env_files)
 
+    def test_license_file_matches_the_declared_spdx_identifier(self) -> None:
+        project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+        text = (ROOT / "LICENSE").read_text(encoding="utf-8")
+        self.assertEqual("MIT", project["license"])
+        self.assertEqual(["LICENSE"], project["license-files"])
+        self.assertTrue(text.startswith("MIT License\n"))
+        self.assertRegex(text, r"(?m)^Copyright \(c\) 2026 \S+$")
+        self.assertIn("THE SOFTWARE IS PROVIDED", text)
+
     def test_dependabot_commits_follow_conventional_commits(self) -> None:
         config = (ROOT / ".github" / "dependabot.yml").read_text(encoding="utf-8")
         self.assertEqual(2, len(re.findall(r'(?m)^\s+prefix: "(chore|ci|build)"$', config)))

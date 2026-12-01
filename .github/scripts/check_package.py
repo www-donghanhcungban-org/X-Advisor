@@ -13,7 +13,7 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-SDIST_ROOT_FILES = {"MANIFEST.in", "PKG-INFO", "README.md", "pyproject.toml", "setup.cfg"}
+SDIST_ROOT_FILES = {"LICENSE", "MANIFEST.in", "PKG-INFO", "README.md", "pyproject.toml", "setup.cfg"}
 SDIST_PREFIXES = ("src/x_advisor/", "src/x_advisor.egg-info/")
 SDIST_BUDGET = 200_000
 WHEEL_BUDGET = 100_000
@@ -38,7 +38,11 @@ def unexpected_sdist_members(names: list[str]) -> list[str]:
 
 
 def unexpected_wheel_members(names: list[str]) -> list[str]:
-    return [n for n in names if not re.match(r"^(x_advisor/[^/]+|x_advisor-[^/]+\.dist-info/[^/]+)$", n)]
+    return [
+        n
+        for n in names
+        if not re.match(r"^(x_advisor/[^/]+|x_advisor-[^/]+\.dist-info/(licenses/)?[^/]+)$", n)
+    ]
 
 
 def contains_secret(data: bytes) -> bool:
