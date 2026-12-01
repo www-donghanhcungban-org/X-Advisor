@@ -83,6 +83,19 @@ class CiConfigTests(unittest.TestCase):
         self.assertRegex(CI, r"pip install build==\d+\.\d+\.\d+")
         self.assertIn("fetch-depth: 0", CI)
 
+    def test_ci_scans_the_whole_history_for_secrets_with_a_pinned_verified_binary(self) -> None:
+        # AUD-CI-001: the secret scan used to be a hand-run command; it is now a required job.
+        job = re.search(r"(?ms)^  secrets:\n(.*?)(?=^  \S|\Z)", CI)
+        self.assertIsNotNone(job, "a `secrets` job is required")
+        body = job.group(1)  # type: ignore[union-attr]
+        self.assertIn("fetch-depth: 0", body)
+        self.assertRegex(body, r"(?m)^\s+GITLEAKS_VERSION: \d+\.\d+\.\d+$")
+        self.assertIn("gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz", body)
+        self.assertRegex(body, r"(?m)^\s+GITLEAKS_SHA256: [0-9a-f]{64}$")
+        self.assertIn("sha256sum --check", body)
+        self.assertRegex(body, r"gitleaks detect --source \. --config \.gitleaks\.toml --redact --no-banner")
+        self.assertNotIn("continue-on-error", body)
+
     def test_tool_versions_in_ci_are_pinned(self) -> None:
         self.assertRegex(CI, r"pip install ruff==\d+\.\d+\.\d+ mypy==\d+\.\d+\.\d+")
 
@@ -162,7 +175,7 @@ class CiConfigTests(unittest.TestCase):
         required = {check["context"] for check in rules["required_status_checks"]["required_status_checks"]}
         matrix = re.search(r"python-version: \[(.*?)\]", CI)
         versions = re.findall(r'"(\d+\.\d+)"', matrix.group(1))  # type: ignore[union-attr]
-        self.assertEqual({f"test ({version})" for version in versions}, required)
+        self.assertEqual({f"test ({version})" for version in versions} | {"secrets"}, required)
         self.assertTrue(rules["required_status_checks"]["strict_required_status_checks_policy"])
 
     def test_readme_smoke_copy_leaves_local_env_files_and_caches_behind(self) -> None:

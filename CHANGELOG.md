@@ -15,6 +15,8 @@
 
 - `SqliteStore`, `MigrationError` và `SchemaTooNewError` được export ở `x_advisor` và có trong `docs/api-report.txt`; `docs/OPERATIONS.md` có hướng dẫn sao lưu SQLite chế độ WAL bằng API `backup` (AUD-XFEAT-002, AUD-DATA-005).
 
+- CI có job `secrets` quét toàn lịch sử bằng gitleaks ghim phiên bản và SHA256 (đã kiểm khớp), và ruleset dạng mã đòi thêm check `secrets` (AUD-CI-001). Registry JSON từ chối khóa trùng và object dùng làm danh sách `allowed_tenants` hay `allowed_data_classes` (AUD-CFG-001).
+
 ### Changed
 - `takeover` và `resume` idempotent; không tạo draft khi hội thoại `human_owned`; hủy nháp giữ approval và ghi lý do; định danh từ chối khoảng trắng ngoài.
 - Văn bản người nhập (tin của khách, nội dung nháp, bằng chứng đối soát) được chuẩn hóa NFC ở biên trước khi lưu và băm duyệt; định danh kênh vẫn so sánh đúng từng ký tự. Nháp cũ đã duyệt trên nội dung NFD vẫn qua kiểm băm và được gửi nguyên văn; tin khách cũ lưu NFD được đọc lại ở dạng NFC (cùng một chuỗi theo chuẩn Unicode). NFC vẫn đổi một số ký tự tương đương chính tắc (ví dụ U+2126 thành U+03A9).
