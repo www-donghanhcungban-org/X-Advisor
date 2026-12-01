@@ -16,6 +16,8 @@
 - `send` ghi kết quả theo compare-and-set để không đè bản đối soát của người vận hành.
 
 ### Fixed
+- sdist không còn chứa thư mục `tests/` (thêm `MANIFEST.in`); CI kiểm nội dung sdist và wheel.
+- `PolicyViolation` có tài liệu; mở cơ sở dữ liệu đã ở đúng phiên bản schema không còn chiếm khóa ghi.
 - Mở đồng thời một cơ sở dữ liệu SQLite mới từ nhiều tiến trình không còn lỗi `database is locked`; cơ sở dữ liệu lạ bị từ chối thay vì bị ghi đè schema.
 
 ### Security

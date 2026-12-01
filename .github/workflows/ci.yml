@@ -50,6 +50,12 @@ jobs:
         run: python -m x_advisor demo
       - name: README commands from a clean copy
         run: python .github/scripts/readme_smoke.py
+      - name: Build and inspect sdist and wheel contents
+        # Build tooling only; not a runtime dependency. Pinned like the other dev tools.
+        if: matrix.python-version == '3.13'
+        run: |
+          python -m pip install build==1.2.2
+          python .github/scripts/check_package.py
       - name: Check package installation and entrypoint
         run: |
           python -m pip install --no-deps .

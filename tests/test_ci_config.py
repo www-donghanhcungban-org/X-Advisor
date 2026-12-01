@@ -54,6 +54,8 @@ class CiConfigTests(unittest.TestCase):
         self.assertIn("check_commits.py", CI)
         self.assertIn("check-links.py", CI)
         self.assertIn("readme_smoke.py", CI)
+        self.assertIn("check_package.py", CI)
+        self.assertRegex(CI, r"pip install build==\d+\.\d+\.\d+")
         self.assertIn("fetch-depth: 0", CI)
 
     def test_tool_versions_in_ci_are_pinned(self) -> None:
@@ -94,6 +96,33 @@ class CiConfigTests(unittest.TestCase):
         for subject in rejected:
             with self.subTest(rejected=subject):
                 self.assertIsNotNone(check.problem(subject))
+
+    def test_package_checker_flags_tests_and_secrets_but_accepts_the_expected_layout(self) -> None:
+        check = load_script("check_package")
+        good = [
+            "x-0.1/PKG-INFO",
+            "x-0.1/README.md",
+            "x-0.1/src/x_advisor/domain.py",
+            "x-0.1/src/x_advisor/py.typed",
+        ]
+        self.assertEqual([], check.unexpected_sdist_members(good))
+        bad = [
+            "x-0.1/tests/test_a.py",
+            "x-0.1/.env",
+            "x-0.1/config/deployments.example.json",
+            "x-0.1/data.sqlite3",
+        ]
+        self.assertEqual(bad, check.unexpected_sdist_members(bad))
+        self.assertEqual(
+            [], check.unexpected_wheel_members(["x_advisor/a.py", "x_advisor-0.1.dist-info/METADATA"])
+        )
+        self.assertEqual(
+            ["tests/a.py", "x_advisor/sub/a.py"],
+            check.unexpected_wheel_members(["tests/a.py", "x_advisor/sub/a.py"]),
+        )
+        self.assertTrue(check.contains_secret(b"key = AKIAABCDEFGHIJKLMNOP"))
+        self.assertTrue(check.contains_secret(b"-----BEGIN OPENSSH PRIVATE KEY-----"))
+        self.assertFalse(check.contains_secret(b"nothing secret here"))
 
     def test_readme_bash_blocks_are_extracted_exactly(self) -> None:
         smoke = load_script("readme_smoke")

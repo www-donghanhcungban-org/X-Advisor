@@ -44,6 +44,21 @@ class MigrationTests(unittest.TestCase):
         self.assertEqual(LATEST_VERSION, migrate(self.conn))
         self.assertEqual(before, self.conn.execute("SELECT * FROM schema_migrations").fetchall())
 
+    def test_already_current_database_is_not_locked_for_writing(self):
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "current.sqlite3"
+            first = sqlite3.connect(path, isolation_level=None)
+            self.addCleanup(first.close)
+            migrate(first)
+            first.execute("BEGIN IMMEDIATE")  # another process holds the write lock
+            second = sqlite3.connect(path, isolation_level=None, timeout=0.05)
+            self.addCleanup(second.close)
+            self.assertEqual(LATEST_VERSION, migrate(second))  # must not wait for or fail on the lock
+            first.execute("ROLLBACK")
+
     def test_database_newer_than_code_is_refused_and_untouched(self):
         self.conn.execute(f"PRAGMA user_version = {LATEST_VERSION + 1}")
         with self.assertRaises(SchemaTooNewError):
