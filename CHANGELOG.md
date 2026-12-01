@@ -2,7 +2,9 @@
 
 Định dạng theo [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/). Dự án dùng [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html); các bản `0.y.z` chưa ổn định và API có thể đổi.
 
-## [0.2.0](https://github.com/www-donghanhcungban-org/X-Advisor/compare/v0.1.0...v0.2.0) (2026-12-01)
+## [Unreleased]
+
+## [0.2.0](https://github.com/www-donghanhcungban-org/X-Advisor/releases/tag/v0.2.0) (2026-12-01)
 
 
 ### Added
@@ -19,7 +21,9 @@
 * siết workflow duyệt và đối soát gửi sau rà soát PR [#1](https://github.com/www-donghanhcungban-org/X-Advisor/issues/1) ([#3](https://github.com/www-donghanhcungban-org/X-Advisor/issues/3)) ([5cf7e19](https://github.com/www-donghanhcungban-org/X-Advisor/commit/5cf7e197d0afe220f5c9f34757f1d5a3f24a481b))
 * sửa 5 phát hiện 🟠 và 🟢 gom được từ audit 2026-12-01 ([#14](https://github.com/www-donghanhcungban-org/X-Advisor/issues/14)) ([ec2cada](https://github.com/www-donghanhcungban-org/X-Advisor/commit/ec2cada2351baf919874930ebc15bbfb750d027b))
 
-## [Unreleased]
+## [0.2.0-notes] - 2026-12-01
+
+Ghi chú viết tay cho 0.2.0 (đổi chữ ký công khai: `revise_draft` và `resolve_delivery` nhận `expected_recipient` bắt buộc; sau `send`, nháp mới phải viết theo version mới).
 
 ### Added
 - Nền tảng offline: lõi duyệt và gửi trong bộ nhớ, danh mục deployment, provider giả lập và demo (PR #1).
