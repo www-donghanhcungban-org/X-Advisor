@@ -51,7 +51,7 @@ Sửa các phát hiện đã xác minh theo mức, bug nào cũng có test tái 
 
 ### Đợt 3 — phát hành và test vệ sinh
 - [x] `T-105` AUD-XFEAT-001 phần sửa được: `--version` đọc từ metadata của gói, test changelog chịu được heading phiên bản do release-please sinh, thêm test `--version` khớp pyproject; phần quyền Actions để `loop defer` (files: src/x_advisor/__main__.py, tests/test_repo_hygiene.py, tests/test_release_config.py, release-please-config.json) — Gate: `PYTHONPATH=src python3 -m unittest tests.test_release_config tests.test_repo_hygiene tests.test_public_api`
-- [ ] `T-106` AUD-TEST-001: `test_repo_hygiene` liệt kê tệp bằng `git ls-files` (không đọc tệp gitignore); thêm test tái hiện bằng tệp tạm ngoài danh sách (files: tests/test_repo_hygiene.py) — Gate: `PYTHONPATH=src python3 -m unittest tests.test_repo_hygiene`
+- [x] `T-106` AUD-TEST-001: `test_repo_hygiene` liệt kê tệp bằng `git ls-files` (không đọc tệp gitignore); thêm test tái hiện bằng tệp tạm ngoài danh sách (files: tests/test_repo_hygiene.py) — Gate: `PYTHONPATH=src python3 -m unittest tests.test_repo_hygiene`
 
 ### Đợt 4 — tài liệu, harness, CI
 - [ ] `T-107` Tài liệu và harness lệch mã: AUD-DOC-001/002/003/004/005, AUD-HAR-002/004, AUD-XFEAT-002 (`__all__` và api-report cho SqliteStore), AUD-DATA-005 (hướng dẫn sao lưu SQLite WAL) (files: SECURITY.md, README.md, AGENTS.md, docs/autopilot/PLAN.md, docs/adr/0001-sqlite-sau-store-protocol.md, docs/OPERATIONS.md, src/x_advisor/__init__.py, docs/api-report.txt) — Gate: `PYTHONPATH=src python3 -m unittest tests.test_public_api tests.test_repo_hygiene && python3 .xtemplates/scripts/check-links.py`
