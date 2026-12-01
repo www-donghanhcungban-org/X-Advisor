@@ -16,3 +16,20 @@ x-advisor = "x_advisor.__main__:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+# Công cụ dev (không phải phụ thuộc runtime): ruff và mypy. Cài khi chạy cổng/CI.
+[tool.ruff]
+target-version = "py311"
+line-length = 110
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM"]
+# UP042: StrEnum đổi kết quả str()/format() của enum đang dùng; giữ (str, Enum) để không đổi hành vi.
+ignore = ["UP042"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+mypy_path = "src"
+files = ["src"]
+

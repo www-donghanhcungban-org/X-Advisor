@@ -7,9 +7,10 @@ an independently verified deployment configuration.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
-from typing import Mapping, Protocol, runtime_checkable
+from typing import Protocol, runtime_checkable
 
 from .models import Deployment, ExecutionLocation, RequestRequirements, Transport, require_eligible
 
@@ -71,7 +72,7 @@ class MockProvider:
             reply = "DEMO — nội dung mẫu từ dữ liệu được truyền vào: " + request.evidence_text.strip()
         else:
             reply = "DEMO — chưa có dữ liệu tham chiếu. Cần người phụ trách bổ sung thông tin."
-        structured = None
+        structured: dict[str, str | bool] | None = None
         if request.requirements.requires_structured_output:
             structured = {
                 "reply_text": reply,

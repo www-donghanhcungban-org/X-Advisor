@@ -4,8 +4,8 @@ No durability, multi-process concurrency, user authentication, or real connector
 is implemented. Never use this store to send production customer messages.
 """
 
+from collections.abc import Callable
 from dataclasses import replace
-from typing import Callable
 from uuid import uuid4
 
 from .domain import (

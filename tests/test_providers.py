@@ -1,23 +1,36 @@
-from dataclasses import FrozenInstanceError, replace
 import json
-from pathlib import Path
 import unittest
+from dataclasses import FrozenInstanceError, replace
+from pathlib import Path
 
 from x_advisor.models import (
-    DataClass, Deployment, DeploymentNotEligibleError, DeploymentRegistry,
-    EntitlementStatus, ExecutionLocation, NoEligibleDeploymentError,
-    RequestRequirements, Transport, rejection_reasons,
+    DataClass,
+    Deployment,
+    DeploymentNotEligibleError,
+    DeploymentRegistry,
+    EntitlementStatus,
+    ExecutionLocation,
+    NoEligibleDeploymentError,
+    RequestRequirements,
+    Transport,
+    rejection_reasons,
 )
 from x_advisor.providers import GenerationRequest, MockProvider, Provider
 
 
 def deployment(**changes):
     defaults = dict(
-        id="mock", provider="mock", model_id="deterministic-not-ai",
-        transport=Transport.LOCAL, execution_location=ExecutionLocation.LOCAL,
-        enabled=True, entitlement_status=EntitlementStatus.VERIFIED,
-        allowed_tenants={"demo"}, allowed_data_classes={DataClass.PUBLIC},
-        input_modalities={"text"}, supports_structured_output=True,
+        id="mock",
+        provider="mock",
+        model_id="deterministic-not-ai",
+        transport=Transport.LOCAL,
+        execution_location=ExecutionLocation.LOCAL,
+        enabled=True,
+        entitlement_status=EntitlementStatus.VERIFIED,
+        allowed_tenants={"demo"},
+        allowed_data_classes={DataClass.PUBLIC},
+        input_modalities={"text"},
+        supports_structured_output=True,
     )
     defaults.update(changes)
     return Deployment(**defaults)
@@ -94,9 +107,12 @@ class DeploymentSelectionTests(unittest.TestCase):
 
     def test_wildcards_unknown_modalities_and_string_booleans_are_rejected(self):
         for change in (
-            {"allowed_tenants": {"*"}}, {"allowed_tenants": "demo"},
-            {"enabled": "false"}, {"input_modalities": {"telepathy"}},
-            {"priority": True}, {"execution_location": "cloud"},
+            {"allowed_tenants": {"*"}},
+            {"allowed_tenants": "demo"},
+            {"enabled": "false"},
+            {"input_modalities": {"telepathy"}},
+            {"priority": True},
+            {"execution_location": "cloud"},
         ):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 deployment(**change)
@@ -107,7 +123,8 @@ class DeploymentSelectionTests(unittest.TestCase):
         valid = {"schema_version": 1, "deployments": []}
         for config in (
             dict(valid, allow_cloud_fallback=True),
-            dict(valid, schema_version=True), dict(valid, schema_version=2),
+            dict(valid, schema_version=True),
+            dict(valid, schema_version=2),
             dict(valid, deployments=[{"unknown": True}]),
             dict(valid, deployments={}),
         ):
@@ -131,7 +148,8 @@ class MockProviderContractTests(unittest.TestCase):
         self.provider = MockProvider(deployment())
         self.request = GenerationRequest(
             RequestRequirements("demo", local_only=True, requires_structured_output=True),
-            "Khách hỏi thông tin sản phẩm", "Bảo hành theo chính sách đã duyệt.",
+            "Khách hỏi thông tin sản phẩm",
+            "Bảo hành theo chính sách đã duyệt.",
         )
 
     def test_deterministic_explicitly_mock_output_preserves_vietnamese(self):
@@ -164,7 +182,8 @@ class MockProviderContractTests(unittest.TestCase):
         self.assertIn("chưa có dữ liệu", result.reply_text)
 
     def test_text_only_result_does_not_claim_structured_output(self):
-        request = replace(self.request, requirements=replace(self.request.requirements, requires_structured_output=False))
+        requirements = replace(self.request.requirements, requires_structured_output=False)
+        request = replace(self.request, requirements=requirements)
         self.assertIsNone(self.provider.generate(request).structured_output)
 
     def test_mock_refuses_to_impersonate_real_provider_or_claim_multimodal_support(self):

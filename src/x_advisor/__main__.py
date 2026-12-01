@@ -4,13 +4,26 @@ from __future__ import annotations
 
 import argparse
 import json
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Sequence
 
 from .domain import (
-    ConversationKey, DraftState, InboundEvent, OutboundMessage, Provenance, SendReceipt,
+    ConversationKey,
+    DraftState,
+    InboundEvent,
+    OutboundMessage,
+    Provenance,
+    SendReceipt,
 )
-from .models import Deployment, DeploymentRegistry, RequestRequirements
+from .models import (
+    DataClass,
+    Deployment,
+    DeploymentRegistry,
+    EntitlementStatus,
+    ExecutionLocation,
+    RequestRequirements,
+    Transport,
+)
 from .providers import GenerationRequest, MockProvider
 from .workflow import InMemoryAdvisor
 
@@ -28,22 +41,31 @@ class DemoSender:
 
 def demo_registry() -> DeploymentRegistry:
     """Built-in configuration keeps an installed demo independent of the cwd."""
-    return DeploymentRegistry((Deployment(
-        id="demo-mock", provider="mock", model_id="deterministic-template-not-ai",
-        transport="local", execution_location="local", enabled=True,
-        entitlement_status="verified", allowed_tenants=frozenset({"demo"}),
-        allowed_data_classes=frozenset({"public"}), supports_structured_output=True,
-        entitlement_note="Built-in offline test double; no real model or customer traffic.",
-    ),))
+    return DeploymentRegistry(
+        (
+            Deployment(
+                id="demo-mock",
+                provider="mock",
+                model_id="deterministic-template-not-ai",
+                transport=Transport.LOCAL,
+                execution_location=ExecutionLocation.LOCAL,
+                enabled=True,
+                entitlement_status=EntitlementStatus.VERIFIED,
+                allowed_tenants=frozenset({"demo"}),
+                allowed_data_classes=frozenset({DataClass.PUBLIC}),
+                supports_structured_output=True,
+                entitlement_note="Built-in offline test double; no real model or customer traffic.",
+            ),
+        )
+    )
 
 
 def run_demo(config_path: Path | None = None) -> dict[str, object]:
-    registry = (
-        DeploymentRegistry.from_json_file(config_path)
-        if config_path is not None else demo_registry()
-    )
+    registry = DeploymentRegistry.from_json_file(config_path) if config_path is not None else demo_registry()
     requirements = RequestRequirements(
-        tenant_id="demo", data_class="public", local_only=True,
+        tenant_id="demo",
+        data_class=DataClass.PUBLIC,
+        local_only=True,
         requires_structured_output=True,
     )
     deployment = registry.select(requirements)
@@ -55,22 +77,30 @@ def run_demo(config_path: Path | None = None) -> dict[str, object]:
     duplicate_ignored = not advisor.receive(event)
     context_version = advisor.get_conversation(key).version
 
-    proposal = provider.generate(GenerationRequest(
-        requirements=requirements,
-        prompt=event.text,
-        evidence_text="Giờ tư vấn trong ví dụ: 08:00–17:00. Đây là dữ liệu giả lập.",
-    ))
+    proposal = provider.generate(
+        GenerationRequest(
+            requirements=requirements,
+            prompt=event.text,
+            evidence_text="Giờ tư vấn trong ví dụ: 08:00–17:00. Đây là dữ liệu giả lập.",
+        )
+    )
     draft = advisor.create_draft(
-        key, proposal.reply_text, expected_conversation_version=context_version,
+        key,
+        proposal.reply_text,
+        expected_conversation_version=context_version,
         provenance=Provenance(
-            tenant_id=requirements.tenant_id, deployment_id=deployment.id,
-            model_id=deployment.model_id, prompt_version="demo-none",
+            tenant_id=requirements.tenant_id,
+            deployment_id=deployment.id,
+            model_id=deployment.model_id,
+            prompt_version="demo-none",
             knowledge_revision="demo-inline",
         ),
     )
     advisor.approve(
-        draft.draft_id, "operator-demo",
-        expected_revision=draft.revision, expected_recipient=key,
+        draft.draft_id,
+        "operator-demo",
+        expected_revision=draft.revision,
+        expected_recipient=key,
     )
     advisor.set_kill_switch(False)
     sender = DemoSender()

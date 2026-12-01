@@ -4,8 +4,8 @@
 # gate = build → typecheck → lint → test (CI mẫu chạy cùng lệnh qua gate-par: typecheck ∥ lint ∥ build → test song song
 # trong job `gate`, ADR-0039/D-128); gate-fast = format_check → lint → typecheck → test_fast.
 # Autopilot đang chạy mà lint/test rỗng hay no-op (true, :, echo …) = cổng ĐỎ (ADR-0011); CI mẫu đỏ tới khi có lệnh thật.
-lint: ""
-typecheck: ""
+lint: "ruff check src tests"
+typecheck: "python3 -m mypy src"
 test: "PYTHONPATH=src python3 -m unittest discover -s tests"
 build: "python3 -m compileall -q src"
 format: ""

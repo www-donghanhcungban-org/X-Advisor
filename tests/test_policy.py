@@ -1,8 +1,13 @@
-from dataclasses import replace
 import unittest
+from dataclasses import replace
 
 from x_advisor.domain import (
-    Approval, Conversation, ConversationKey, Draft, DraftState, content_digest,
+    Approval,
+    Conversation,
+    ConversationKey,
+    Draft,
+    DraftState,
+    content_digest,
 )
 from x_advisor.policy import PolicyViolation, validate_send
 
@@ -14,13 +19,21 @@ class SendPolicyTests(unittest.TestCase):
         content = "Giá tham khảo: 100.000 đồng."
         approval = Approval("draft-1", 2, self.key, 4, content_digest(content), "operator-a")
         self.draft = Draft(
-            "draft-1", self.key, content, 4, revision=2,
-            state=DraftState.APPROVED, approval=approval,
+            "draft-1",
+            self.key,
+            content,
+            4,
+            revision=2,
+            state=DraftState.APPROVED,
+            approval=approval,
         )
 
     def validate(self, draft):
         validate_send(
-            draft, self.conversation, expected_recipient=self.key, kill_switch=False,
+            draft,
+            self.conversation,
+            expected_recipient=self.key,
+            kill_switch=False,
         )
 
     def test_exact_approval_is_accepted(self):
@@ -37,12 +50,13 @@ class SendPolicyTests(unittest.TestCase):
     def test_approval_is_bound_to_revision_and_context(self):
         for draft, expected in (
             (replace(self.draft, revision=3), "stale_revision"),
-            (replace(self.draft, approval=replace(self.draft.approval, conversation_version=3)),
-             "stale_approval"),
+            (
+                replace(self.draft, approval=replace(self.draft.approval, conversation_version=3)),
+                "stale_approval",
+            ),
         ):
-            with self.subTest(expected=expected):
-                with self.assertRaisesRegex(PolicyViolation, expected):
-                    self.validate(draft)
+            with self.subTest(expected=expected), self.assertRaisesRegex(PolicyViolation, expected):
+                self.validate(draft)
 
     def test_approval_is_bound_to_full_recipient_identity(self):
         other = replace(self.key, tenant_id="tenant-b")
