@@ -55,6 +55,27 @@ Tách luật workflow khỏi nơi lưu (Store), thêm SqliteStore bằng thư vi
 ### Lát 4 — Tài liệu và demo
 - [x] `T-006` Demo `--db <tệp>` chạy trên SQLite; cập nhật README/ARCHITECTURE/ROADMAP trung thực về phần đã có và chưa có (sau: T-005; files: src/x_advisor/__main__.py, README.md, docs/) — Gate: `PYTHONPATH=src python3 -m x_advisor demo --db /tmp/xadv-demo.sqlite3 > /dev/null && PYTHONPATH=src python3 -m unittest discover -s tests`
 
+### Đợt 2 (D-003) — sàn MUST của blueprint library-sdk
+> Mở rộng PLAN theo yêu cầu của Stop hook: làm thật mục làm được, `[~]` có điều kiện thật cho mục không áp dụng, `loop defer` cho mục cần chủ dự án (license, ruleset, vulnerability reporting, publish). Không tick không bằng chứng; không thêm phụ thuộc runtime; hành vi nghiệp vụ chỉ đổi ở T-010 (chuẩn hóa NFC).
+
+### Lát 5 — Tệp vệ sinh và đóng gói
+- [x] `T-007` Thêm `.gitattributes`, `.editorconfig` (utf-8), `CHANGELOG.md` (Unreleased), `CODEOWNERS` cho đường dẫn cổng/CI/hook, `.github/dependabot.yml` (pip, github-actions), `SECURITY.md` (bản nháp trỏ báo lỗi riêng tư của GitHub, chưa có địa chỉ email), `.python-version`, mục "Phụ thuộc mới" trong PR template, `py.typed` và cấu hình gói; test kiểm sự tồn tại và nội dung (sau: T-006; files: .gitattributes, .editorconfig, CHANGELOG.md, .github/, SECURITY.md, .python-version, pyproject.toml, src/x_advisor/py.typed, tests/test_repo_hygiene.py) — Gate: `PYTHONPATH=src python3 -m unittest tests.test_repo_hygiene`
+
+### Lát 6 — CI và format
+- [ ] `T-008` Áp dụng `ruff format`, điền `format`/`format_check` ở xt.yaml, thêm vào CI: format --check, kiểm commit theo Conventional Commits, kiểm CHANGELOG, kiểm liên kết nội bộ, readme-smoke (chạy lệnh cài/chạy/test của README); thêm kiểm tra tĩnh `tests/test_ci_config.py` (sau: T-007; files: .github/workflows/ci.yml, xt.yaml, tests/test_ci_config.py, src/, tests/) — Gate: `ruff format --check src tests && PYTHONPATH=src python3 -m unittest tests.test_ci_config`
+
+### Lát 7 — Lint nghiêm
+- [ ] `T-009` Bật thêm rule ruff `S` (bandit) và `BLE`; mọi `noqa` và rule tắt có lý do tại chỗ; test kiểm không có `noqa` thiếu lý do và không có `except: pass`; không đổi hành vi (sau: T-008; files: pyproject.toml, src/, tests/test_lint_policy.py) — Gate: `ruff check src tests && python3 -m mypy src && PYTHONPATH=src python3 -m unittest tests.test_lint_policy`
+
+### Lát 8 — Chuẩn hóa NFC
+- [ ] `T-010` Chuẩn hóa NFC ở biên trước khi lưu: `InboundEvent.text` và nội dung draft (tạo/sửa) trước khi băm; ca biên: NFD và NFC cùng một chuỗi, replay NFD của sự kiện đã lưu NFC là trùng, chuỗi rỗng sau chuẩn hóa vẫn bị từ chối, hash duyệt theo nội dung đã chuẩn hóa (sau: T-009; topo: review; files: src/x_advisor/domain.py, src/x_advisor/workflow.py, tests/test_unicode.py) — Gate: `PYTHONPATH=src python3 -m unittest tests.test_unicode`
+
+### Lát 9 — Kiểm thử biên và giao diện công khai
+- [ ] `T-011` Test biên null/0/rỗng cho trường tuỳ chọn, timeout tường minh khi DB bị khóa, import không side effect, API report `docs/api-report.txt` khớp `__all__`, nội dung sdist/wheel không có test/secret, thời gian UTC trong schema (sau: T-010; files: tests/test_boundaries.py, tests/test_public_api.py, docs/api-report.txt) — Gate: `PYTHONPATH=src python3 -m unittest tests.test_boundaries tests.test_public_api`
+
+### Lát 10 — Đối chiếu blueprint
+- [ ] `T-012` Tick/miễn/hoãn từng mục MUST bằng script có bảng ánh xạ: mục đạt có `— Kiểm:` chạy lại được, mục không áp dụng nêu điều kiện, mục cần người đã `loop defer`; chạy `blueprint-status --strict --run` (sau: T-011; files: BLUEPRINT.md, docs/autopilot/) — Gate: `python3 .xtemplates/scripts/xt.py blueprint-status BLUEPRINT.md --strict --run`
+
 ## Phụ thuộc ngoài
 | Việc | Bên ngoài | Ngày cam kết | Kế hoạch B |
 |---|---|---|---|

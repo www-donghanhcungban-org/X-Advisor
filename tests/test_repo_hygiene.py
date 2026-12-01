@@ -1,0 +1,103 @@
+"""Machine checks for repository hygiene files (blueprint BASE-REPO/BASE-DATA/BASE-DEP/BASE-SEC)."""
+
+import re
+import tomllib
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SKIP_DIRS = {
+    ".git",
+    ".xtemplates",
+    ".autopilot",
+    ".claude",
+    ".venv",
+    "__pycache__",
+    ".ruff_cache",
+    ".mypy_cache",
+}
+BINARY_SUFFIXES = {".docx", ".sqlite3", ".db", ".pyc"}
+
+
+def text_files() -> list[Path]:
+    files = []
+    for path in ROOT.rglob("*"):
+        parts = set(path.relative_to(ROOT).parts)
+        if path.is_file() and not parts & SKIP_DIRS and path.suffix not in BINARY_SUFFIXES:
+            files.append(path)
+    return files
+
+
+class RepoHygieneTests(unittest.TestCase):
+    def test_every_text_file_is_utf8_without_bom(self) -> None:
+        self.assertGreater(len(text_files()), 20)
+        for path in text_files():
+            data = path.read_bytes()
+            with self.subTest(path=str(path.relative_to(ROOT))):
+                self.assertFalse(data.startswith(b"\xef\xbb\xbf"), "BOM")
+                data.decode("utf-8")
+
+    def test_gitattributes_normalizes_line_endings(self) -> None:
+        lines = (ROOT / ".gitattributes").read_text(encoding="utf-8").splitlines()
+        self.assertIn("* text=auto", lines)
+        self.assertIn("*.sh text eol=lf", lines)
+
+    def test_editorconfig_declares_utf8_and_lf(self) -> None:
+        text = (ROOT / ".editorconfig").read_text(encoding="utf-8")
+        self.assertRegex(text, r"(?m)^charset = utf-8$")
+        self.assertRegex(text, r"(?m)^end_of_line = lf$")
+
+    def test_changelog_follows_keep_a_changelog(self) -> None:
+        text = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+        headings = re.findall(r"(?m)^## (.+)$", text)
+        self.assertEqual("[Unreleased]", headings[0])
+        for heading in headings[1:]:
+            self.assertRegex(heading, r"^\[\d+\.\d+\.\d+[^\]]*\] - \d{4}-\d{2}-\d{2}$")
+        allowed = {"Added", "Changed", "Deprecated", "Removed", "Fixed", "Security"}
+        self.assertLessEqual(set(re.findall(r"(?m)^### (.+)$", text)), allowed)
+
+    def test_gate_and_ci_paths_require_owner_review(self) -> None:
+        owners = (ROOT / ".github" / "CODEOWNERS").read_text(encoding="utf-8")
+        for path in ("/.github/", "/pyproject.toml", "/xt.yaml", "/.claude/"):
+            self.assertRegex(owners, rf"(?m)^{re.escape(path)} @\S+$")
+
+    def test_dependabot_covers_every_ecosystem_in_the_repo(self) -> None:
+        config = (ROOT / ".github" / "dependabot.yml").read_text(encoding="utf-8")
+        self.assertIn("version: 2", config)
+        self.assertIn('package-ecosystem: "pip"', config)
+        self.assertIn('package-ecosystem: "github-actions"', config)
+        self.assertTrue(list((ROOT / ".github" / "workflows").glob("*.yml")))
+        self.assertFalse(list(ROOT.glob("Dockerfile*")), "add a docker ecosystem to dependabot.yml")
+        self.assertFalse((ROOT / "package.json").exists(), "add an npm ecosystem to dependabot.yml")
+
+    def test_security_policy_names_a_channel_and_response_time(self) -> None:
+        text = (ROOT / "SECURITY.md").read_text(encoding="utf-8")
+        self.assertIn("Report a vulnerability", text)
+        self.assertRegex(text, r"14 ngày")
+
+    def test_package_ships_type_information_and_no_runtime_dependencies(self) -> None:
+        project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+        self.assertTrue((ROOT / "src" / "x_advisor" / "py.typed").exists())
+        self.assertEqual(["py.typed"], project["tool"]["setuptools"]["package-data"]["x_advisor"])
+        self.assertEqual([], project["project"]["dependencies"])
+
+    def test_pinned_python_matches_supported_range(self) -> None:
+        pinned = (ROOT / ".python-version").read_text(encoding="utf-8").strip()
+        minimum = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"][
+            "requires-python"
+        ]
+        self.assertRegex(pinned, r"^\d+\.\d+$")
+        floor = tuple(int(part) for part in re.search(r">=\s*(\d+\.\d+)", minimum).group(1).split("."))  # type: ignore[union-attr]
+        self.assertGreaterEqual(tuple(int(part) for part in pinned.split(".")), floor)
+
+    def test_no_environment_files_with_values_are_committed(self) -> None:
+        env_files = [p.name for p in ROOT.iterdir() if p.name.startswith(".env") and p.name != ".env.example"]
+        self.assertEqual([], env_files)
+
+    def test_pull_request_template_asks_for_new_dependencies(self) -> None:
+        text = (ROOT / ".github" / "pull_request_template.md").read_text(encoding="utf-8")
+        self.assertIn("## Phụ thuộc mới", text)
+
+
+if __name__ == "__main__":
+    unittest.main()

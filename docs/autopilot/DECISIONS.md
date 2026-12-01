@@ -15,3 +15,10 @@
 - Chọn: Dừng đợt tại phạm vi PLAN đã duyệt; MUST blueprint thuộc /complete do người đề xuất
 - Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: phạm vi người đã xác nhận là lưu trữ SQLite; 72 mục MUST là checklist rộng (delivery_phase harden thuộc /complete, ADR-0046), tick hàng loạt dễ thành khai báo suông; giữ PR nhỏ đảo ngược được
 - Đường lùi: Chạy /complete hoặc PLAN đợt kế từ blueprint-status khi người đồng ý
+
+### D-003 · 2026-12-01T07:49:38+00:00 · Cách xử lý 72 MUST blueprint còn mở theo yêu cầu của Stop hook
+
+- Phương án: (1) PLAN-baseline: làm thật mục làm được, [~] có điều kiện thật cho mục không áp dụng, loop defer cho mục cần người · (2) Tick hàng loạt không bằng chứng để qua cổng
+- Chọn: PLAN-baseline: làm thật mục làm được, [~] có điều kiện thật cho mục không áp dụng, loop defer cho mục cần người
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: bằng chứng máy thay lời khai (P1); thay D-002 vì Stop hook của dự án đòi xử lý các mục MUST; giữ nguyên ranh giới quyền chủ dự án (license, ruleset, publish)
+- Đường lùi: Bỏ PLAN-baseline, quay về D-002 và chờ chủ dự án chạy /complete

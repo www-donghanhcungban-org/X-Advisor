@@ -16,6 +16,9 @@ x-advisor = "x_advisor.__main__:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+x_advisor = ["py.typed"]
+
 # Công cụ dev (không phải phụ thuộc runtime): ruff và mypy. Cài khi chạy cổng/CI.
 [tool.ruff]
 target-version = "py311"

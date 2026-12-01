@@ -1,0 +1,8 @@
+# Thay đổi cổng chất lượng, CI, hook và cấu hình công cụ cần người chủ dự án review (BASE-GATE-009).
+/.github/ @www-donghanhcungban-org
+/.claude/ @www-donghanhcungban-org
+/.xtemplates/ @www-donghanhcungban-org
+/pyproject.toml @www-donghanhcungban-org
+/xt.yaml @www-donghanhcungban-org
+/AGENTS.md @www-donghanhcungban-org
+/SECURITY.md @www-donghanhcungban-org
