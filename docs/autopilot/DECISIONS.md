@@ -46,7 +46,7 @@
 
 ### D-007 · 2026-12-01T13:05:15+00:00 · Nâng merge_autonomy từ L1 lên L3 cho X-Advisor (chủ dự án: 'đặt merge_autonomy: L3')
 
-- Phương án: (1) L3: máy merge ghim head theo làn khi CI xanh; ngoại lệ cứng và PR đổi cổng vẫn do người · (2) Giữ L1: người merge mọi PR
-- Chọn: L3: máy merge ghim head theo làn khi CI xanh; ngoại lệ cứng và PR đổi cổng vẫn do người
-- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: chủ dự án quyết định rõ; repo chưa có dữ liệu thật hay gửi tin thật; ruleset bắt buộc PR và CI xanh nên vẫn có cổng máy; merge_hard_exceptions giữ human nên auth, tiền, PII vẫn do người; PR chạm hook, workflow, ruleset, xt.yaml vẫn cần review ở head
-- Đường lùi: Đặt lại merge_autonomy: L1 trong xt.yaml bằng một PR (PR đổi khoá luôn do người merge)
+- Phương án: (1) L3: máy merge ghim head theo làn khi CI xanh; chỉ ngoại lệ cứng (auth, tiền, mật mã, bí mật, khoá `merge_hard_exceptions`, `stage_approval`, `release_signoff`) do người · (2) Giữ L1: người merge mọi PR
+- Chọn: L3: máy merge ghim head theo làn khi CI xanh; chỉ ngoại lệ cứng do người
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: chủ dự án quyết định rõ; repo chưa có dữ liệu thật hay gửi tin thật; ruleset bắt buộc PR và CI xanh nên vẫn có cổng máy; `merge_hard_exceptions` giữ human nên auth, tiền, PII vẫn do người. PR chạm hook, workflow, ruleset, `xt.yaml` vào làn chuẩn: cần một lượt review AI sạch ở head, rồi MÁY tự merge (đã kiểm bằng `merge-check --pr-json`: verdict `review`, không phải `human`)
+- Đường lùi: Đặt lại merge_autonomy: L1 trong xt.yaml bằng một PR. Lưu ý: `merge_autonomy` không nằm trong khoá bị chặn cứng, nên sau L3 một PR đổi nó hay `merge_review` cũng do máy merge sau một review sạch. Muốn giữ người cho PR đổi cổng/CI/hook: thêm glob vào `merge_risk_paths` bằng một quyết định D mới
