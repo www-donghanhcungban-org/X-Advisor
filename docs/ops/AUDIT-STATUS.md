@@ -6,19 +6,19 @@
 
 | # | Mã | Nhóm | Trạng thái | SHA | Ngày | Ghi chú |
 |---|---|---|---|---|---|---|
-| 1 | ARCH | Kiến trúc & ranh giới | đã quét | add69d19430b85b4486ace967846a60670db9d10 | 2026-12-01 | Ranh giới import sạch (đo bằng grep); lint-imports chưa cài |
-| 2 | SEC | Bảo mật | đã quét | add69d19430b85b4486ace967846a60670db9d10 | 2026-12-01 | gitleaks toàn lịch sử sạch; semgrep, osv-scanner, bandit chưa cài (chưa biết) |
-| 3 | CODE | Chất lượng mã | đã quét | add69d19430b85b4486ace967846a60670db9d10 | 2026-12-01 | ruff và mypy xanh trong gate-fast; vulture, jscpd chưa cài |
-| 4 | TEST | Kiểm thử | đã quét | add69d19430b85b4486ace967846a60670db9d10 | 2026-12-01 | Coverage 96% có branch; mutation 4 chốt đều có test đỏ |
-| 5 | PERF | Hiệu năng | rút gọn | add69d19430b85b4486ace967846a60670db9d10 | 2026-12-01 | Chỉ đo thời gian suite (khoảng 1 giây) và demo; không có benchmark, k6 chưa cài |
+| 1 | ARCH | Kiến trúc & ranh giới | đã quét | 976358133bae0b53e1aec3c0829381bb7c119b66 | 2026-12-01 | Ranh giới import sạch (đo bằng grep); lint-imports chưa cài |
+| 2 | SEC | Bảo mật | đã quét | 976358133bae0b53e1aec3c0829381bb7c119b66 | 2026-12-01 | gitleaks toàn lịch sử sạch; semgrep, osv-scanner, bandit chưa cài (chưa biết) |
+| 3 | CODE | Chất lượng mã | đã quét | 976358133bae0b53e1aec3c0829381bb7c119b66 | 2026-12-01 | ruff và mypy xanh trong gate-fast; vulture, jscpd chưa cài |
+| 4 | TEST | Kiểm thử | đã quét | 976358133bae0b53e1aec3c0829381bb7c119b66 | 2026-12-01 | Coverage 96% có branch; mutation 4 chốt đều có test đỏ |
+| 5 | PERF | Hiệu năng | rút gọn | 976358133bae0b53e1aec3c0829381bb7c119b66 | 2026-12-01 | Chỉ đo thời gian suite (khoảng 1 giây) và demo; không có benchmark, k6 chưa cài |
 | 6 | A11Y | A11y & UX | N/A | | | Không có UI (không có html, tsx, vue, css, android, ios) |
-| 7 | DEP | Phụ thuộc | đã quét | add69d19430b85b4486ace967846a60670db9d10 | 2026-12-01 | Runtime không có phụ thuộc; công cụ dev xem AUD-DEP-001; pip-audit chưa chạy |
-| 8 | CI | CI/CD | đã quét | add69d19430b85b4486ace967846a60670db9d10 | 2026-12-01 | actionlint, zizmor chưa cài; reviewer đọc tay quyền và ghim SHA |
-| 9 | DOC | Tài liệu | đã quét | add69d19430b85b4486ace967846a60670db9d10 | 2026-12-01 | lychee chưa cài; liên kết ngoài kiểm bằng scheduled.yml |
-| 10 | DATA | Dữ liệu | đã quét | add69d19430b85b4486ace967846a60670db9d10 | 2026-12-01 | `audit plan` đánh N/A vì không có SQL; thực tế có SqliteStore và migrations.py nên quét; ghi nhận lỗi dò của plan |
-| 11 | CFG | Cấu hình & bí mật | đã quét | add69d19430b85b4486ace967846a60670db9d10 | 2026-12-01 | Nạp JSON deployment; fuzz 11 trường không lọt ngoại lệ |
-| 12 | XFEAT | Thống nhất chéo tính năng | đã quét | add69d19430b85b4486ace967846a60670db9d10 | 2026-12-01 | InMemoryStore và SqliteStore lệch ở chuỗi không mã hóa UTF-8 được |
-| 13 | HAR | Harness & quy trình agent | đã quét | add69d19430b85b4486ace967846a60670db9d10 | 2026-12-01 | `doctor` 0 lỗi, 1 cảnh báo sandbox |
+| 7 | DEP | Phụ thuộc | đã quét | 976358133bae0b53e1aec3c0829381bb7c119b66 | 2026-12-01 | Runtime không có phụ thuộc; công cụ dev xem AUD-DEP-001; pip-audit chưa chạy |
+| 8 | CI | CI/CD | đã quét | 976358133bae0b53e1aec3c0829381bb7c119b66 | 2026-12-01 | actionlint, zizmor chưa cài; reviewer đọc tay quyền và ghim SHA |
+| 9 | DOC | Tài liệu | đã quét | 976358133bae0b53e1aec3c0829381bb7c119b66 | 2026-12-01 | lychee chưa cài; liên kết ngoài kiểm bằng scheduled.yml |
+| 10 | DATA | Dữ liệu | đã quét | 976358133bae0b53e1aec3c0829381bb7c119b66 | 2026-12-01 | `audit plan` đánh N/A vì không có SQL; thực tế có SqliteStore và migrations.py nên quét; ghi nhận lỗi dò của plan |
+| 11 | CFG | Cấu hình & bí mật | đã quét | 976358133bae0b53e1aec3c0829381bb7c119b66 | 2026-12-01 | Nạp JSON deployment; fuzz 11 trường không lọt ngoại lệ |
+| 12 | XFEAT | Thống nhất chéo tính năng | đã quét | 976358133bae0b53e1aec3c0829381bb7c119b66 | 2026-12-01 | InMemoryStore và SqliteStore lệch ở chuỗi không mã hóa UTF-8 được |
+| 13 | HAR | Harness & quy trình agent | đã quét | 976358133bae0b53e1aec3c0829381bb7c119b66 | 2026-12-01 | `doctor` 0 lỗi, 1 cảnh báo sandbox |
 
 ## Phát hiện
 
@@ -63,4 +63,6 @@
 | AUD-CODE-013 | 🟢 | mở | `require_clean_text` vẫn nhận ký tự điều khiển (Cc), HANGUL FILLER (U+3164), BRAILLE BLANK (U+2800) | đo được: reviewer cổng ký, `domain.py:34` | | Danh sách chặn nhỏ hoặc thu hẹp docstring |
 | AUD-DATA-006 | 🟢 | mở | Kiểm `_EXPECTED_TABLES` đếm cả view/index trong `sqlite_master`; tệp lạ có view trùng tên vẫn được mở và đổi sang WAL | đo được: reviewer cổng ký, `sqlite_store.py:160,170` | | Thêm `type = 'table'`; tập bảng cố định theo v1 |
 | AUD-DATA-007 | 🟢 | mở | `migrate()` gọi trực tiếp với `user_version` âm chạy migration cuối danh sách (đã rollback) | đo được: reviewer cổng ký, `migrations.py:154` | | `SqliteStore` đã chặn số âm |
+| AUD-DOC-006 | 🟠 | đã sửa | `CHANGELOG.md`: khối `[Unreleased]` còn chứa thay đổi đã phát hành trong v0.2.0 và ghi chú 0.2.0 thiếu thay đổi phá API (`expected_recipient` bắt buộc) | đo được: reviewer audit delta 2026-12-02, `git log v0.2.0` chứa mọi PR được nhắc trong Unreleased | `PYTHONPATH=src python3 -m unittest tests.test_repo_hygiene` | Chuyển ghi chú viết tay vào mục 0.2.0, để Unreleased trống; #32 |
+| AUD-DOC-007 | 🟢 | đã sửa | Liên kết so sánh `compare/v0.1.0...v0.2.0` hỏng vì không có tag v0.1.0 | đo được: reviewer audit delta, `git ls-remote --tags origin` chỉ có v0.2.0 | `grep -n "releases/tag/v0.2.0" CHANGELOG.md` | Đổi sang liên kết tag; #32 |
 | AUD-CI-003 | 🟢 | mở | Check bắt buộc của ruleset không ghim `integration_id`; người có quyền ghi tự đăng status `secrets` được | đo được: reviewer cổng ký, `.github/rulesets/main.json:29` | | Ghim GitHub Actions (15368) |
