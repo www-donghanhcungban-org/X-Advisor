@@ -1,0 +1,263 @@
+"""An offline eval harness: split cases by conversation, judge outcomes, report four ways (ROADMAP P0 13).
+
+This measures a pipeline on cases someone wrote; it says nothing about real customers. The shipped
+cases are synthetic. A run is only as meaningful as the cases are representative, and the ROADMAP's
+pilot-level evidence (real conversations, a real holdout) is a separate thing this module cannot give.
+
+* ``split_cases`` puts whole conversations on one side, by a hash of the conversation ID and a seed, so a
+  conversation never leaks from the development set into the holdout.
+* ``judge`` fails a case for a wrong decision, a missing required phrase or a forbidden phrase.
+* ``evaluate`` never lets the runner crash the run: a runner failure becomes a labelled failed case, and
+  the label is a fixed word, never the exception text.
+* the report counts by model, intent, error label and cost, and carries no customer text.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass, field
+from typing import Any
+
+from .contracts import ModelCallError, PolicyDecision
+from .domain import normalize_text, require_clean_text, require_identifier
+from .ops import BudgetExceededError
+from .router import AllDeploymentsFailedError, ModelCancelledError, ModelRefusedError
+
+NO_DEPLOYMENT = "(none)"
+
+
+def _phrases(values: Iterable[str], name: str) -> tuple[str, ...]:
+    if isinstance(values, (str, bytes)):
+        raise ValueError(f"{name} must be a list of phrases")
+    result = tuple(values)
+    for phrase in result:
+        if not isinstance(phrase, str) or not phrase.strip():
+            raise ValueError(f"{name} must contain nonempty strings")
+    return result
+
+
+@dataclass(frozen=True, slots=True)
+class EvalCase:
+    """One scripted customer message with what a good outcome looks like."""
+
+    case_id: str
+    conversation_id: str
+    tenant_id: str
+    intent: str
+    customer_text: str
+    expected_decision: PolicyDecision
+    must_contain: tuple[str, ...] = ()
+    must_not_contain: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        for name in ("case_id", "conversation_id", "tenant_id", "intent"):
+            require_identifier(getattr(self, name), name)
+        require_clean_text(self.customer_text, "customer_text")
+        object.__setattr__(self, "expected_decision", PolicyDecision(self.expected_decision))
+        object.__setattr__(self, "must_contain", _phrases(self.must_contain, "must_contain"))
+        object.__setattr__(self, "must_not_contain", _phrases(self.must_not_contain, "must_not_contain"))
+
+
+@dataclass(frozen=True, slots=True)
+class CaseOutcome:
+    """What a runner produced for a case. ``error`` is a fixed label when the run failed."""
+
+    decision: PolicyDecision | None
+    content: str
+    deployment_id: str
+    cost_minor: int
+    error: str | None = None
+
+
+@dataclass(frozen=True)
+class EvalSet:
+    """Development and holdout cases. No conversation and no case ID may appear twice."""
+
+    dev: tuple[EvalCase, ...]
+    holdout: tuple[EvalCase, ...]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "dev", tuple(self.dev))
+        object.__setattr__(self, "holdout", tuple(self.holdout))
+        everything = self.dev + self.holdout
+        if len({c.case_id for c in everything}) != len(everything):
+            raise ValueError("duplicate case ID in the eval set")
+        shared = {c.conversation_id for c in self.dev} & {c.conversation_id for c in self.holdout}
+        if shared:
+            raise ValueError(f"conversation in both dev and holdout: {sorted(shared)[0]}")
+
+
+def split_cases(cases: Iterable[EvalCase], *, holdout_percent: int, seed: int) -> EvalSet:
+    """Assign whole conversations to dev or holdout, deterministically for a given seed."""
+    if type(holdout_percent) is not int or not 1 <= holdout_percent <= 99:
+        raise ValueError("holdout_percent must be an integer from 1 to 99")
+    if type(seed) is not int:
+        raise ValueError("seed must be an integer")
+    ordered = list(cases)
+    if not ordered:
+        raise ValueError("there are no cases to split")
+    dev: list[EvalCase] = []
+    holdout: list[EvalCase] = []
+    for item in ordered:
+        digest = hashlib.sha256(f"{seed}:{item.conversation_id}".encode()).hexdigest()
+        (holdout if int(digest[:8], 16) % 100 < holdout_percent else dev).append(item)
+    return EvalSet(tuple(dev), tuple(holdout))
+
+
+def _fold(text: str) -> str:
+    return normalize_text(text).casefold()
+
+
+def judge(case: EvalCase, outcome: CaseOutcome) -> str | None:
+    """The failure label for an outcome, or None when it meets the rubric."""
+    if outcome.error:
+        return outcome.error
+    if outcome.decision is None:
+        return "no_decision"
+    if outcome.decision != case.expected_decision:
+        return "decision_mismatch"
+    content = _fold(outcome.content)
+    if any(_fold(phrase) not in content for phrase in case.must_contain):
+        return "missing_phrase"
+    if any(_fold(phrase) in content for phrase in case.must_not_contain):
+        return "forbidden_phrase"
+    return None
+
+
+@dataclass(frozen=True, slots=True)
+class GroupStats:
+    total: int
+    passed: int
+    cost_minor: int
+
+
+@dataclass(frozen=True)
+class EvalReport:
+    total: int
+    passed: int
+    cost_minor: int
+    by_model: Mapping[str, GroupStats]
+    by_intent: Mapping[str, GroupStats]
+    by_error: Mapping[str, int] = field(default_factory=dict)
+
+    @property
+    def pass_basis_points(self) -> int:
+        """Pass rate in hundredths of a percent, as an integer (no floating point)."""
+        return self.passed * 10_000 // self.total
+
+    def as_dict(self) -> dict[str, Any]:
+        def group(stats: Mapping[str, GroupStats]) -> dict[str, dict[str, int]]:
+            return {
+                name: {"total": s.total, "passed": s.passed, "cost_minor": s.cost_minor}
+                for name, s in sorted(stats.items())
+            }
+
+        return {
+            "total": self.total,
+            "passed": self.passed,
+            "pass_basis_points": self.pass_basis_points,
+            "cost_minor": self.cost_minor,
+            "by_model": group(self.by_model),
+            "by_intent": group(self.by_intent),
+            "by_error": dict(sorted(self.by_error.items())),
+        }
+
+    def render(self) -> str:
+        basis = self.pass_basis_points
+        lines = [
+            f"pass: {self.passed}/{self.total} ({basis // 100}.{basis % 100:02d}%)",
+            f"cost: {self.cost_minor}",
+        ]
+        for title, stats in (("by model", self.by_model), ("by intent", self.by_intent)):
+            lines.append(f"{title}:")
+            lines += [f"  {n}: {s.passed}/{s.total} cost {s.cost_minor}" for n, s in sorted(stats.items())]
+        lines.append("by error:")
+        lines += [f"  {label}: {count}" for label, count in sorted(self.by_error.items())] or ["  (none)"]
+        return "\n".join(lines)
+
+
+def _failed(label: str) -> CaseOutcome:
+    return CaseOutcome(None, "", NO_DEPLOYMENT, 0, error=label)
+
+
+def _run(case: EvalCase, runner: Callable[[EvalCase], CaseOutcome]) -> CaseOutcome:
+    try:
+        return runner(case)
+    except ModelCallError as exc:
+        return _failed(f"model_error:{exc.kind.value}")
+    except AllDeploymentsFailedError:
+        return _failed("model_error:all_failed")
+    except ModelRefusedError:
+        return _failed("model_error:refusal")
+    except ModelCancelledError:
+        return _failed("model_error:cancelled")
+    except BudgetExceededError:
+        return _failed("budget_exceeded")
+    # BLE001: có chủ ý; lỗi lạ của runner chỉ để lại nhãn cố định, không để lộ nội dung lỗi.
+    except Exception:  # noqa: BLE001
+        return _failed("runner_error")
+
+
+def evaluate(cases: Iterable[EvalCase], runner: Callable[[EvalCase], CaseOutcome]) -> EvalReport:
+    """Run every case, judge it, and count by model, intent, error label and cost."""
+    ordered = list(cases)
+    if not ordered:
+        raise ValueError("there are no cases to evaluate")
+    by_model: dict[str, list[int]] = {}
+    by_intent: dict[str, list[int]] = {}
+    by_error: dict[str, int] = {}
+    passed = cost = 0
+    for item in ordered:
+        outcome = _run(item, runner)
+        failure = judge(item, outcome)
+        ok = failure is None
+        passed += ok
+        cost += outcome.cost_minor
+        if failure is not None:
+            by_error[failure] = by_error.get(failure, 0) + 1
+        for table, name in ((by_model, outcome.deployment_id), (by_intent, item.intent)):
+            row = table.setdefault(name, [0, 0, 0])
+            row[0] += 1
+            row[1] += ok
+            row[2] += outcome.cost_minor
+    freeze = {k: GroupStats(*v) for k, v in by_model.items()}
+    freeze_intent = {k: GroupStats(*v) for k, v in by_intent.items()}
+    return EvalReport(len(ordered), passed, cost, freeze, freeze_intent, by_error)
+
+
+def evaluate_set(evalset: EvalSet, runner: Callable[[EvalCase], CaseOutcome]) -> dict[str, EvalReport]:
+    """Evaluate development and holdout separately; the holdout number is the one to trust."""
+    return {"dev": evaluate(evalset.dev, runner), "holdout": evaluate(evalset.holdout, runner)}
+
+
+_CASE_FIELDS = {f for f in EvalCase.__dataclass_fields__}
+_REQUIRED = {"case_id", "conversation_id", "tenant_id", "intent", "customer_text", "expected_decision"}
+
+
+def _reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate key in eval JSON: {key}")
+        result[key] = value
+    return result
+
+
+def load_cases(text: str) -> tuple[EvalCase, ...]:
+    """Load a JSON list of cases; anything unexpected is rejected rather than repaired."""
+    document = json.loads(text, object_pairs_hook=_reject_duplicate_keys)
+    if not isinstance(document, list):
+        raise ValueError("eval JSON must be a list of cases")
+    cases = []
+    for raw in document:
+        if not isinstance(raw, dict):
+            raise ValueError("each eval case must be an object")
+        unknown, missing = sorted(set(raw) - _CASE_FIELDS), sorted(_REQUIRED - set(raw))
+        if unknown or missing:
+            raise ValueError(f"unknown fields {unknown} or missing fields {missing}")
+        cases.append(EvalCase(**raw))
+    if len({c.case_id for c in cases}) != len(cases):
+        raise ValueError("duplicate case ID in the eval JSON")
+    return tuple(cases)

@@ -31,6 +31,17 @@ from .domain import (
     UnknownConversationError,
     UnknownDraftError,
 )
+from .eval import (
+    CaseOutcome,
+    EvalCase,
+    EvalReport,
+    EvalSet,
+    evaluate,
+    evaluate_set,
+    judge,
+    load_cases,
+    split_cases,
+)
 from .jobs import Job, JobState
 from .knowledge import EntryKind, KnowledgeBase, KnowledgeEntry, KnowledgeError
 from .migrations import MigrationError, SchemaTooNewError
@@ -98,6 +109,15 @@ __all__ = [
     "InboundEvent",
     "InMemoryAdvisor",
     "AuthFailureMonitor",
+    "CaseOutcome",
+    "EvalCase",
+    "EvalReport",
+    "EvalSet",
+    "evaluate",
+    "evaluate_set",
+    "judge",
+    "load_cases",
+    "split_cases",
     "BudgetExceededError",
     "BudgetTracker",
     "DispatchResult",
