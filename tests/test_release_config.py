@@ -19,6 +19,12 @@ class ReleaseConfigTests(unittest.TestCase):
         project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
         self.assertEqual(load(".release-please-manifest.json")["."], project["version"])
 
+    def test_version_file_matches_pyproject(self) -> None:
+        # release-please does not touch VERSION (D-011): a release PR that forgets it fails here.
+        project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+        version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
+        self.assertEqual(project["version"], version)
+
     def test_version_flag_follows_the_package_metadata_not_a_hardcoded_string(self) -> None:
         import contextlib
         import io
@@ -58,7 +64,7 @@ class ReleaseConfigTests(unittest.TestCase):
         for ref in re.findall(r"(?m)^\s*-?\s*uses: (\S+)", WORKFLOW):
             self.assertRegex(ref, r"@[0-9a-f]{40}$")
         # On demand only: a release PR recreated after every push to main blocks `gh pr ready`
-        # for later PRs (LOOP-STOP-031) and a GITHUB_TOKEN PR gets no CI (D-012).
+        # for later PRs (LOOP-STOP-031, D-012).
         self.assertRegex(WORKFLOW, r"(?s)\non:\s+workflow_dispatch:\s*\n\s*\npermissions:")
         self.assertNotRegex(WORKFLOW, r"(?m)^\s+(push|pull_request|schedule)\b")
 
