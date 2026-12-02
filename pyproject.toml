@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "x-advisor"
-version = "0.2.0"
+version = "0.2.1"
 description = "Offline foundation for model-independent, approval-controlled Zalo advisory workflows"
 readme = "README.md"
 license = "MIT"

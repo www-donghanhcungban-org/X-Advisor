@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+## [0.2.1](https://github.com/www-donghanhcungban-org/X-Advisor/compare/v0.2.0...v0.2.1) (2026-12-02)
+
+### Changed
+
+* Không đổi mã hay API của thư viện: bản này chỉ đổi quy trình phát hành. `release-please` chạy theo yêu cầu thay vì mỗi lần push vào `main` (D-012), tệp `VERSION` phải khớp `pyproject.toml` và có test kiểm (D-011), README mô tả các bước phát hành.
+
 ## [0.2.0](https://github.com/www-donghanhcungban-org/X-Advisor/releases/tag/v0.2.0) (2026-12-01)
 
 
