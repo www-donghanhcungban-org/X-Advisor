@@ -39,6 +39,8 @@ from .outbox import DispatchResult, OutboxEntry, OutboxState
 from .policy import PolicyViolation, validate_send
 from .store import InMemoryStore, Store, event_identity
 
+MAX_EVENT_ID_LENGTH = 256
+
 
 class EventConflictError(ValueError):
     """A channel event ID was reused with a different recipient or payload."""
@@ -61,6 +63,10 @@ class Advisor:
             raise UnknownDraftError(draft_id)
         return draft
 
+    def pending_drafts(self, key: ConversationKey | None = None) -> tuple[Draft, ...]:
+        """Drafts still ``draft`` or ``approved``, oldest first; all conversations when ``key`` is None."""
+        return self._store.pending_drafts(key)
+
     def receive(self, event: InboundEvent) -> bool:
         """Return False for an exact replay; reject conflicting ID reuse."""
         key = event.key
@@ -73,6 +79,9 @@ class Advisor:
                 return False
             # Strict text rules apply to new input only; an exact replay of an older record returned above.
             require_clean_text(event.text, "text")
+            require_clean_text(event.event_id, "event_id")
+            if len(event.event_id) > MAX_EVENT_ID_LENGTH:
+                raise ValueError("event_id is too long")
             conversation = self._store.get_conversation(key)
             if conversation is None:
                 for name in key.__dataclass_fields__:

@@ -138,6 +138,7 @@ class Provenance:
     model_id: str
     prompt_version: str = ""
     knowledge_revision: str = ""
+    source_refs: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         for name in ("tenant_id", "deployment_id", "model_id"):
@@ -145,6 +146,13 @@ class Provenance:
         for name in ("prompt_version", "knowledge_revision"):
             if not isinstance(getattr(self, name), str):
                 raise ValueError(f"{name} must be a string")
+        if isinstance(self.source_refs, (str, bytes)) or not isinstance(self.source_refs, (tuple, list)):
+            raise ValueError("source_refs must be a tuple of strings")
+        for ref in self.source_refs:
+            if not isinstance(ref, str):
+                raise ValueError("source_refs must contain only strings")
+            require_identifier(ref, "source_ref")
+        object.__setattr__(self, "source_refs", tuple(self.source_refs))
 
 
 class DeliveryOutcome(str, Enum):
