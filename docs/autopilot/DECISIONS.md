@@ -107,3 +107,10 @@
 - Chọn: INTERNAL mặc định, cấu hình data_class/local_only theo triển khai
 - Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: tin khách có thể chứa số điện thoại, địa chỉ; reviewer tái hiện tin đó đi tới deployment chỉ cho phép public. Router vẫn không nới local_only
 - Đường lùi: Truyền data_class=DataClass.PUBLIC khi dựng Pipeline
+
+### D-016 · 2026-12-02T08:03:04+00:00 · Ưu tiên xử lý cổng ký còn dở như thế nào?
+
+- Phương án: (1) Ghi đúng bằng chứng audit hiện có và rà phát hiện bằng kiểm thử trước khi thay đổi chính sách · (2) Đánh dấu rà soát hoàn tất theo kết quả cũ
+- Chọn: Ghi đúng bằng chứng audit hiện có và rà phát hiện bằng kiểm thử trước khi thay đổi chính sách
+- Lý do (tiêu chí chất lượng cuối): Bằng chứng kiểm lại được và không che nợ rà soát; chính sách gửi cần thiết kế riêng.
+- Đường lùi: Hoàn nguyên thay đổi sổ bằng commit mới nếu chứng cứ sai.
