@@ -32,7 +32,7 @@ class MigrationTests(unittest.TestCase):
         self.assertEqual(LATEST_VERSION, migrate(self.conn))
         self.assertEqual(LATEST_VERSION, current_version(self.conn))
         self.assertEqual(
-            {"conversations", "events", "drafts", "settings", "jobs", "schema_migrations"},
+            {"conversations", "events", "drafts", "settings", "jobs", "outbox", "schema_migrations"},
             tables(self.conn),
         )
         logged = self.conn.execute("SELECT version, name FROM schema_migrations").fetchall()

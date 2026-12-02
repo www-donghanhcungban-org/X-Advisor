@@ -111,9 +111,29 @@ _V2_UP = (
 )
 _V2_DOWN = ("DROP TABLE jobs",)
 
+_OUTBOX_STATES = "'queued','leased','sent','failed','held','cancelled'"
+
+# Expand only. One entry per (draft, revision) is what stops a replayed approval from queueing a second send.
+_V3_UP = (
+    f"""CREATE TABLE outbox (
+        outbox_id INTEGER PRIMARY KEY AUTOINCREMENT,
+        draft_id TEXT NOT NULL REFERENCES drafts (draft_id),
+        draft_revision INTEGER NOT NULL CHECK (draft_revision >= 1),
+        state TEXT NOT NULL CHECK (state IN ({_OUTBOX_STATES})),
+        attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+        lease_owner TEXT,
+        lease_expires_ms INTEGER,
+        note TEXT,
+        UNIQUE (draft_id, draft_revision)
+    ) STRICT""",
+    "CREATE INDEX outbox_by_state ON outbox (state, outbox_id)",
+)
+_V3_DOWN = ("DROP TABLE outbox",)
+
 MIGRATIONS: tuple[Migration, ...] = (
     Migration(1, "initial_workflow_schema", _V1_UP, _V1_DOWN),
     Migration(2, "inbox_job_queue", _V2_UP, _V2_DOWN),
+    Migration(3, "outbox", _V3_UP, _V3_DOWN),
 )
 LATEST_VERSION = MIGRATIONS[-1].version
 
