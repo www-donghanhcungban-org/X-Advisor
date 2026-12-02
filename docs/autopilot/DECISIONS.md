@@ -85,3 +85,4 @@
 - Chọn: Chỉ workflow_dispatch
 - Lý do (tiêu chí chất lượng cuối): PR phát hành bị tạo lại sau mỗi merge, giữ số PR nhỏ nhất và chặn gh pr ready của mọi PR sau (LOOP-STOP-031); PR do GITHUB_TOKEN không có CI nên phải đóng mở lại tay. Chạy theo yêu cầu bỏ cả hai vướng mắc, người hoặc agent chạy gh workflow run khi thật sự phát hành.
 - Đường lùi: Khôi phục on: push: branches: [main] trong release-please.yml và test_release_config
+- Đính chính (review #39): đổi trigger chỉ bỏ vướng mắc số PR nhỏ nhất. PR do GITHUB_TOKEN vẫn không có CI (đóng rồi mở lại bằng tài khoản người) và merge PR phát hành không còn tự tạo tag, phải chạy lại workflow; hai bước này ghi ở README và đầu release-please.yml.
