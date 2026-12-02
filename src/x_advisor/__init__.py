@@ -6,6 +6,8 @@ from .contracts import (
     ContractError,
     HealthStatus,
     ModelAdapter,
+    ModelCallError,
+    ModelErrorKind,
     PolicyDecision,
     ProposedAction,
     ReplyProposal,
@@ -30,10 +32,20 @@ from .domain import (
     UnknownDraftError,
 )
 from .jobs import Job, JobState
+from .knowledge import EntryKind, KnowledgeBase, KnowledgeEntry, KnowledgeError
 from .migrations import MigrationError, SchemaTooNewError
 from .policy import PolicyViolation
+from .router import (
+    AllDeploymentsFailedError,
+    Attempt,
+    ModelCancelledError,
+    ModelRefusedError,
+    Router,
+    RouteResult,
+)
 from .sqlite_store import SqliteStore
 from .store import InMemoryStore, Store
+from .validator import HandoffTopics, Validator, Verdict
 from .workflow import Advisor, EventConflictError, InMemoryAdvisor
 
 __all__ = [
@@ -42,7 +54,15 @@ __all__ = [
     "ChannelPort",
     "ContractError",
     "HealthStatus",
+    "AllDeploymentsFailedError",
+    "Attempt",
     "ModelAdapter",
+    "ModelCallError",
+    "ModelCancelledError",
+    "ModelErrorKind",
+    "ModelRefusedError",
+    "RouteResult",
+    "Router",
     "PolicyDecision",
     "ProposedAction",
     "ReplyProposal",
@@ -64,8 +84,15 @@ __all__ = [
     "EventConflictError",
     "InboundEvent",
     "InMemoryAdvisor",
+    "EntryKind",
+    "HandoffTopics",
+    "Validator",
+    "Verdict",
     "Job",
     "JobState",
+    "KnowledgeBase",
+    "KnowledgeEntry",
+    "KnowledgeError",
     "OutboundMessage",
     "PolicyViolation",
     "Provenance",

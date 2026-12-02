@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
-from typing import Protocol, runtime_checkable
+from typing import Any, Protocol, runtime_checkable
 
 from .models import Deployment, ExecutionLocation, RequestRequirements, Transport, require_eligible
 
@@ -35,7 +35,8 @@ class GenerationResult:
     deployment_id: str
     reply_text: str
     is_mock: bool
-    structured_output: Mapping[str, str | bool] | None = None
+    # Parsed JSON object (lists and nested values allowed); the router validates it as a ReplyProposal.
+    structured_output: Mapping[str, Any] | None = None
 
     def __post_init__(self) -> None:
         if self.structured_output is not None:
