@@ -106,6 +106,25 @@ class GroundingTests(unittest.TestCase):
         self.assertIs(PolicyDecision.HANDOFF, verdict.decision)
         self.assertIn("unsupported_price:99000", verdict.reasons)
 
+    def test_a_price_spelling_that_cannot_be_checked_exactly_goes_to_a_person(self) -> None:
+        texts = (
+            "Áo thun giá 199 nghìn rưỡi",
+            "Áo thun 199.000đ (giảm còn 99.000)",
+            "Áo thun giá 299000",
+            "Áo thun còn 1tr5",
+            "Áo thun còn 199k5",
+        )
+        for text in texts:
+            with self.subTest(text=text):
+                verdict = self.check(proposal(text, ["product:sku-1@1"]))
+                self.assertIs(PolicyDecision.HANDOFF, verdict.decision)
+
+    def test_small_plain_numbers_in_a_reply_are_not_prices(self) -> None:
+        verdict = self.check(proposal("Áo thun size 42, mở cửa 08:00–17:00, đơn 12345", ["product:sku-1@1"]))
+        self.assertIs(PolicyDecision.HANDOFF, verdict.decision)  # five digits could be a price
+        verdict = self.check(proposal("Áo thun size 42, mở cửa 08:00–17:00", ["product:sku-1@1"]))
+        self.assertIs(PolicyDecision.REQUIRE_APPROVAL, verdict.decision)
+
     def test_a_price_with_no_product_source_is_never_guessed(self) -> None:
         for refs in ([], ["faq:hours@1"]):
             with self.subTest(refs=refs):
@@ -202,6 +221,20 @@ class HandoffTopicTests(unittest.TestCase):
                     verdict = self.validator.validate(TENANT, text, self.reply, now_ms=10)
                     self.assertIs(PolicyDecision.HANDOFF, verdict.decision)
                     self.assertIn(f"topic:{topic}", verdict.reasons)
+
+    def test_spacing_punctuation_and_plurals_do_not_hide_a_topic(self) -> None:
+        texts = (
+            "Tôi muốn hoàn  tiền",
+            "Tôi muốn hoàn tiền",
+            "Tôi muốn hoàn-tiền",
+            "khiếu\tnại",
+            "thanh_toán",
+            "I want refunds",
+            "REFUND!!!",
+        )
+        for text in texts:
+            with self.subTest(text=text):
+                self.assertIs(PolicyDecision.HANDOFF, self.decision(text))
 
     def test_a_topic_word_inside_another_word_does_not_trigger(self) -> None:
         # "kiện" alone (a parcel) and "luật" alone are not topic phrases; only whole phrases count.

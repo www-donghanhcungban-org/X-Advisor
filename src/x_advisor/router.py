@@ -42,25 +42,30 @@ class RouteResult:
 class ModelRefusedError(Exception):
     """The chosen deployment declined the request; no other deployment was tried."""
 
-    def __init__(self, deployment_id: str, attempts: tuple[Attempt, ...]) -> None:
+    def __init__(self, deployment_id: str, attempts: tuple[Attempt, ...], spent_minor: int = 0) -> None:
         self.deployment_id = deployment_id
         self.attempts = attempts
+        self.spent_minor = spent_minor
         super().__init__(f"deployment {deployment_id} refused the request")
 
 
 class ModelCancelledError(Exception):
     """The request was cancelled by the caller or reported cancelled by an adapter."""
 
-    def __init__(self, attempts: tuple[Attempt, ...]) -> None:
+    def __init__(self, attempts: tuple[Attempt, ...], spent_minor: int = 0) -> None:
         self.attempts = attempts
+        self.spent_minor = spent_minor
         super().__init__("the request was cancelled")
 
 
 class AllDeploymentsFailedError(RuntimeError):
-    """Every eligible deployment failed, was skipped or was out of budget; see ``attempts``."""
+    """Every eligible deployment failed, was skipped or was out of budget; see ``attempts``.
 
-    def __init__(self, attempts: tuple[Attempt, ...]) -> None:
+    ``spent_minor`` is what the failed calls cost: a failed call still counts against a budget."""
+
+    def __init__(self, attempts: tuple[Attempt, ...], spent_minor: int = 0) -> None:
         self.attempts = attempts
+        self.spent_minor = spent_minor
         super().__init__("no deployment produced a valid proposal")
 
 
@@ -106,7 +111,7 @@ class Router:
                 break
             if cancelled is not None and cancelled():
                 self._cancel(tried, request_id)
-                raise ModelCancelledError(tuple(attempts))
+                raise ModelCancelledError(tuple(attempts), spent)
             adapter, cost, skip = self._probe(deployment.id)
             if skip is None and max_cost_minor is not None and spent + cost > max_cost_minor:
                 skip = "budget_exhausted"
@@ -120,13 +125,13 @@ class Router:
             outcome, proposal = self._call(adapter, deployment.id, requirements, prompt, evidence_text)
             attempts.append(Attempt(deployment.id, outcome))
             if outcome == ModelErrorKind.REFUSAL.value:
-                raise ModelRefusedError(deployment.id, tuple(attempts))
+                raise ModelRefusedError(deployment.id, tuple(attempts), spent)
             if outcome == ModelErrorKind.CANCELLED.value:
                 self._cancel(tried, request_id)
-                raise ModelCancelledError(tuple(attempts))
+                raise ModelCancelledError(tuple(attempts), spent)
             if proposal is not None:
                 return RouteResult(proposal, deployment.id, tuple(attempts), spent)
-        raise AllDeploymentsFailedError(tuple(attempts))
+        raise AllDeploymentsFailedError(tuple(attempts), spent)
 
     def _probe(self, deployment_id: str) -> tuple[ModelAdapter | None, int, str | None]:
         """The adapter, its per-call cost, and why it must be skipped (None when it can be called)."""

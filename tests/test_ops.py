@@ -63,6 +63,14 @@ class OpsLogTests(unittest.TestCase):
             "password",
             "apiKey",
             "access_token",
+            "session_cookie",
+            "cookie",
+            "private_key",
+            "access_key",
+            "pwd",
+            "bearer",
+            "signature",
+            "key",
         ):
             with self.subTest(field=name), self.assertRaises(ValueError):
                 log.record("x", at_ms=0, **{name: "value"})
@@ -302,6 +310,26 @@ class BackupRestoreTests(unittest.TestCase):
             restore_database(backup, target)
         self.assertEqual({"target_existed": "False", "kill_switch": "1", "reconcile_pending": "1"}, seen)
         self.assertEqual([], self.leftovers())
+
+    def test_a_failed_swap_leaves_the_live_database_and_its_log_untouched(self) -> None:
+        backup = self.directory / "backup.sqlite3"
+        backup_database(self.live, backup)
+        wal = Path(f"{self.live}-wal")
+        self.assertTrue(wal.exists())  # the open store has commits that are only in the log
+        size = wal.stat().st_size
+        real_replace = os.replace
+
+        def failing(source: str | os.PathLike[str], destination: str | os.PathLike[str]) -> None:
+            if Path(destination) == self.live:
+                raise OSError("disk full")
+            real_replace(source, destination)
+
+        with mock.patch("x_advisor.ops.os.replace", failing), self.assertRaises(RestoreError):
+            restore_database(backup, self.live, replace=True)
+        self.assertTrue(wal.exists())
+        self.assertEqual(size, wal.stat().st_size)
+        self.assertEqual([], self.leftovers())
+        self.assertEqual([], [p.name for p in self.directory.iterdir() if p.name.endswith(".replaced")])
 
     def test_after_a_restore_nothing_is_sent_until_the_history_is_reconciled(self) -> None:
         backup, target = self.directory / "backup.sqlite3", self.directory / "restored.sqlite3"

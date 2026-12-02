@@ -88,7 +88,7 @@ Mọi thứ dưới đây chạy trên dữ liệu giả và chỉ nghe loopback
 
 - `WebhookReceiver` (`make_server`): xác thực qua kênh, ghi sự kiện và job rồi ACK; sự kiện không hỗ trợ được ACK và đếm trong `stats`, xung đột ID trả 200 và đếm `conflict`, lỗi kho trả 503 để kênh gửi lại.
 - `ReviewConsole` (`make_console_server`): mỗi người duyệt có token và tập tenant; mọi duyệt mang đúng nội dung đã thấy; sửa nháp tạo revision mới và vô hiệu duyệt cũ. Truyền `OpsLog` và `clock` để ghi ai sửa, ai duyệt.
-- `Pipeline.process_next`: chuyển một job thành nháp có nguồn hoặc chuyển người; không có đường tự gửi. Gửi là bước riêng `Advisor.dispatch_next` sau khi người duyệt.
+- `Pipeline.process_next`: chuyển một job thành nháp hoặc chuyển người; nháp không có nguồn chỉ là câu hỏi lại và vẫn cần người duyệt; không có đường tự gửi. Tin khách được coi là dữ liệu INTERNAL (D-015): deployment chỉ được phép dữ liệu public sẽ không nhận được tin. Gửi là bước riêng `Advisor.dispatch_next` sau khi người duyệt.
 - `BudgetTracker`, `AuthFailureMonitor`, `credential_status`, `trace_draft`: xem docstring của `x_advisor.ops`.
 - `evaluate_set`: chạy bộ tình huống, báo cáo dev và holdout riêng; chỉ số holdout mới là số đáng tin.
 

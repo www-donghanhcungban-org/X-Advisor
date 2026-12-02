@@ -89,7 +89,8 @@ _V1_DOWN = (
 
 _JOB_STATES = "'queued','leased','done','dead'"
 
-# Expand only: a new table, no change to v1 tables, so v1 code still reads a v2 file's drafts.
+# Expand only: a new table, no change to v1 tables. v1 code still refuses a newer file, so run the
+# down-migration before opening a v2 file with it.
 _V2_UP = (
     f"""CREATE TABLE jobs (
         job_id INTEGER PRIMARY KEY AUTOINCREMENT,

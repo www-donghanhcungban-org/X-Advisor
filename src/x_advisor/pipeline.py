@@ -135,7 +135,11 @@ class Pipeline:
         registry: DeploymentRegistry,
         budget: BudgetTracker | None = None,
         log: OpsLog | None = None,
+        data_class: DataClass = DataClass.INTERNAL,
+        local_only: bool = False,
     ) -> None:
+        self._data_class = data_class
+        self._local_only = local_only
         self._advisor = advisor
         self._knowledge = knowledge
         self._validator = validator
@@ -144,10 +148,13 @@ class Pipeline:
         self._budget = budget
         self._log = log
 
-    @staticmethod
-    def requirements_for(tenant_id: str) -> RequestRequirements:
-        """Public text data with a structured reply: all the pipeline ever asks a model for."""
-        return RequestRequirements(tenant_id, DataClass.PUBLIC, requires_structured_output=True)
+    def requirements_for(self, tenant_id: str) -> RequestRequirements:
+        """Customer text is at least INTERNAL (it can hold phone numbers and addresses, D-015).
+
+        A deployment that is not cleared for that class never sees it; ``local_only`` pins it on-premise."""
+        return RequestRequirements(
+            tenant_id, self._data_class, local_only=self._local_only, requires_structured_output=True
+        )
 
     def _record(self, kind: str, now_ms: int, **fields: str | int | bool) -> None:
         if self._log is not None:
@@ -168,13 +175,18 @@ class Pipeline:
         require_identifier(tenant_id, "tenant_id")
         entries = self._retrieve(tenant_id, customer_text, now_ms)
         max_cost = self._budget.remaining(tenant_id, now_ms) if self._budget is not None else None
-        routed = self._router.route(
-            self.requirements_for(tenant_id),
-            customer_text,
-            format_evidence(entries),
-            request_id=request_id,
-            max_cost_minor=max_cost,
-        )
+        try:
+            routed = self._router.route(
+                self.requirements_for(tenant_id),
+                customer_text,
+                format_evidence(entries),
+                request_id=request_id,
+                max_cost_minor=max_cost,
+            )
+        except (ModelRefusedError, ModelCancelledError, AllDeploymentsFailedError) as failed:
+            if self._budget is not None and failed.spent_minor:
+                self._budget.charge(tenant_id, failed.spent_minor, now_ms)  # a failed call still costs
+            raise
         if self._budget is not None:
             self._budget.charge(tenant_id, routed.spent_minor, now_ms)
         verdict = self._validator.validate(tenant_id, customer_text, routed.proposal, now_ms=now_ms)
@@ -214,9 +226,12 @@ class Pipeline:
             self._advisor.finish_job(job)
             return PipelineStep("human_owned", job.job_id)
         if conversation.events[-1].event_id != job.event_id:
-            self._advisor.finish_job(
-                job
-            )  # a newer message has its own job; answering this one would be stale
+            # A newer message has its own job and answering this one would be stale, but a customer who
+            # splits "I want a refund" and "how much is the shirt" in two must still reach a person.
+            topics = self._validator.matched_topics(event.text)
+            if topics:
+                return self._hand_off(job, now_ms, tuple(f"topic:{name}" for name in topics))
+            self._advisor.finish_job(job)
             return PipelineStep("superseded", job.job_id)
         already = [
             d for d in self._advisor.pending_drafts(job.key) if d.conversation_version == conversation.version
