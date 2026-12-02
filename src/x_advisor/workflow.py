@@ -332,6 +332,13 @@ class Advisor:
             return DispatchResult("lease_lost", entry, draft)
         return DispatchResult(state.value, self._store.get_outbox(entry.outbox_id), draft)
 
+    def outbox_entries(self, draft_id: str) -> tuple[OutboxEntry, ...]:
+        """Every outbox entry of one draft, oldest first; for tracing a send."""
+        entries = [
+            e for state in OutboxState for e in self._store.list_outbox(state) if e.draft_id == draft_id
+        ]
+        return tuple(sorted(entries, key=lambda e: e.outbox_id))
+
     def reconcile_outbox(self) -> tuple[OutboxEntry, ...]:
         """Close held entries whose draft has since reached a final state; return the ones closed.
 
