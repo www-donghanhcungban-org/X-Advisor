@@ -1,12 +1,18 @@
 name: Release PR
 
 # Opens and updates a release pull request from Conventional Commits: it bumps the version in
-# pyproject.toml and writes CHANGELOG.md (PRF-LIB-001). Nothing is published anywhere; merging the
-# release PR only creates a tag and a GitHub release. Publishing to PyPI is deliberately out of
-# scope until a pilot exists (docs/autopilot/DECISIONS.md D-005).
+# pyproject.toml and writes CHANGELOG.md (PRF-LIB-001). Nothing is published anywhere. Publishing to
+# PyPI is deliberately out of scope until a pilot exists (docs/autopilot/DECISIONS.md D-005).
+#
+# It runs on demand, not on every push to main (D-012): a release PR recreated after each merge keeps
+# the lowest PR number and blocks `gh pr ready` for every later PR (LOOP-STOP-031). Release steps:
+#   1. `gh workflow run release-please.yml` opens or updates the release PR.
+#   2. That PR is opened with GITHUB_TOKEN, so it gets no CI: close and reopen it with a person's
+#      account to trigger the required checks, then merge it.
+#   3. After the merge, `gh workflow run release-please.yml` again creates the tag and the GitHub
+#      release (a merge alone triggers nothing).
 on:
-  push:
-    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: write
