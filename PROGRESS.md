@@ -1,28 +1,27 @@
 # PROGRESS.md — X-Advisor
 
-> Giai đoạn hiện tại: pha harden xong cho v0.2.0 (đã ký GO, đã tag); mã đổi sau đó thuộc bản kế · Cập nhật: 2026-12-02 · Nhánh: chore/version-test-and-progress
+> Giai đoạn hiện tại: pha harden; v0.2.1 đã phát hành (GO ký, tag và release đã có) · Cập nhật: 2026-12-02 · Nhánh: test/changelog-unreleased-first
 
 ## Đang làm
-- v0.2.0: `docs/ops/GO-NO-GO.md` đã ký §5 GO bởi agent theo ADR-0074 (D-010), `subject` `b8139046…`, tag `v0.2.0` đã có. Chữ ký này gắn ứng viên v0.2.0, giữ nguyên làm bản ghi lịch sử.
-- Sau chữ ký có PR #39 (release-please chạy theo yêu cầu, D-012, review sạch, `main` ở `4a748ff`) nên `subject` hiện tại là `0f57347c…`. Công cụ không cho ký lại tệp đã ký và guard cấm sửa dòng `subject` của nó: mã đổi sau v0.2.0 sẽ có GO-NO-GO riêng khi phát hành bản kế (0.2.1).
-- `release-check` trên `main`: mọi BLOCKER PASS (`loop verify --all` XANH, `review_debt` sạch nhờ review của #39); `promotion` chờ GO-NO-GO của ứng viên kế.
-- Sổ audit: 0 🔴, 0 🟠 mở, 14 🟢 mở, SHA quét `f6efa73`. Quyền cho agent chạy lệnh PR đã cấp ở `.claude/settings.local.json` (L3, chặn đẩy vào `main`).
+- v0.2.1 phát hành 2026-12-02: tag `v0.2.1` trỏ `8d39f5e`, GitHub release có. `docs/ops/GO-NO-GO-v0.2.1.md` đã ký §5 GO bởi agent theo ADR-0074 (D-010); `release-check` `promotion: approved`. Bản này không đổi `src/`, chỉ đổi quy trình phát hành và tài liệu. v0.2.0 giữ `docs/ops/GO-NO-GO.md` làm bản ghi lịch sử.
+- Sổ audit: 0 🔴, 0 🟠 mở, 15 🟢 mở, SHA quét `a47d0d7`. Quyền cho agent chạy lệnh PR ở `.claude/settings.local.json` (L3, chặn đẩy vào `main`).
+- PR này (#45): hàng rào `changelog_problems` đòi `[Unreleased]` đứng đầu, README ghi bước đó, PROGRESS.
 
 ## Tiếp theo
-1. Phát hành bản kế (khi người muốn): `gh workflow run release-please.yml` mở PR; đóng rồi mở lại PR bằng tài khoản người để kích CI; sửa `VERSION` cho khớp `pyproject.toml` (test `test_version_file_matches_pyproject` đỏ nếu quên); soạn GO-NO-GO mới cho bản đó (`release-check`, `release-sign`); merge; chạy lại workflow để tạo tag.
-2. Backlog 🟢: DEP-001, CODE-007/008/009/011/012/013, CI-002/003, DATA-004/006/007, ARCH-001, HAR-004; docstring của `send` chưa nhắc tăng version; adapter PostgreSQL; P0 01 cần chủ nghiệp vụ; SHOULD của blueprint (914 mục) chưa xét.
-3. Chủ repo làm: secret `XT_STEWARD_TOKEN`, Dependabot security updates và secret scanning, ruleset tag. Phản hồi về khung chưa ghi (ghi cùng đợt phát hành kế vì làm đổi `subject`): nhãn `--label v3.39.0` làm `upgrade check` báo sai; cài từ clone cục bộ làm mất xác minh nguồn (cài lại từ clone GitHub của khung).
+1. Phát hành bản kế (README mục Phiên bản và phát hành): `gh workflow run release-please.yml`; đóng rồi mở lại PR để kích CI; sửa `VERSION` và đưa `[Unreleased]` lên đầu CHANGELOG (hai test đỏ nếu quên); merge (người, vì đổi `pyproject.toml`); sau merge: `loop verify --all`, soạn `GO-NO-GO-v<bản>.md`, merge, `release-sign`, merge chữ ký, chạy lại workflow để tạo tag.
+2. Backlog 🟢: DEP-001, CODE-007/008/009/011/012/013/014, CI-002/003, DATA-004/006/007, ARCH-001, HAR-004; docstring của `send` chưa nhắc tăng version; adapter PostgreSQL; P0 01 cần chủ nghiệp vụ; SHOULD của blueprint (914 mục) chưa xét.
+3. Chủ repo làm: secret `XT_STEWARD_TOKEN`, Dependabot security updates và secret scanning, ruleset tag. Phản hồi về khung chưa ghi (ghi trước lần phát hành kế vì làm đổi `subject`): nhãn `--label v3.39.0` làm `upgrade check` báo sai; cài từ clone cục bộ làm mất xác minh nguồn (cài lại từ clone GitHub của khung); guard quá hạn 15 giây ở lệnh merge không đều (FB-004).
 
 ## Quyết định
-- D-007 `merge_autonomy` L3: agent tự merge ghim head theo `pr next`, chạy cả quy trình không nhờ người chạy lệnh tay.
-- D-001 SQLite sau `Store` protocol. D-003 MUST bằng bằng chứng máy. D-004 MIT và ruleset `main`. D-005 release-please. D-006 duyệt PLAN-harden. D-008 một tin trên mỗi bản hội thoại (`send` tăng version, huỷ nháp khác). D-010 agent ký GO-NO-GO. D-011 thêm `VERSION`. D-012 release-please theo yêu cầu.
+- D-007 `merge_autonomy` L3: agent tự merge ghim head theo `pr next`, chạy cả quy trình không nhờ người chạy lệnh tay; PR đổi `pyproject.toml` và PR do bot mở vẫn do người merge (ngoại lệ cứng).
+- D-001 SQLite sau `Store` protocol. D-003 MUST bằng bằng chứng máy. D-004 MIT và ruleset `main`. D-005 release-please, chưa publish PyPI. D-006 duyệt PLAN-harden. D-008 một tin trên mỗi bản hội thoại (`send` tăng version, huỷ nháp khác). D-010 agent ký GO-NO-GO. D-011 thêm `VERSION`. D-012 release-please theo yêu cầu.
 - Chữ ký công khai đổi (0.y.z chưa ổn định): `revise_draft` và `resolve_delivery` nhận `expected_recipient` bắt buộc; sau `send`, nháp mới viết theo version mới.
 - `ai_attribution: forbid`: commit/PR không ghi tên model hay URL phiên.
 - Nợ kỹ thuật chấp nhận: `SqliteStore` không phải outbox production (không lease/retry/mã hóa/retention/backup đã diễn tập) — hạn trả: trước pilot gửi thật. 22 mục MUST `[~] Không áp dụng` xét lại khi thêm mạng/env/log/tiền/publish.
 
 ## Bàn giao phiên
-- Commit cuối trên nhánh chính: `4a748ff` · CI: xanh
+- Commit cuối trên nhánh chính: `bbf2dd6` · CI: xanh
 - Lệnh kiểm nhanh: `bash .xtemplates/scripts/dev-task.sh gate-fast`; `python3 .xtemplates/scripts/xt.py release-check`
 - Đang chặn: không
 - Việc dở chưa commit: không (sau commit PR này)
-- Câu hỏi cần người: có phát hành 0.2.1 không; việc chủ repo ở mục Tiếp theo 3
+- Câu hỏi cần người: không; việc chủ repo ở mục Tiếp theo 3

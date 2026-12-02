@@ -30,6 +30,9 @@ def changelog_problems(text: str) -> list[str]:
     problems = []
     if headings.count("[Unreleased]") != 1:
         problems.append("expected exactly one [Unreleased] heading")
+    elif headings[0] != "[Unreleased]":
+        # release-please inserts a new release above it; fix by hand (seen in 0.2.0 and 0.2.1).
+        problems.append("[Unreleased] must be the first heading")
     problems += [
         f"bad heading: {h}" for h in headings if h != "[Unreleased]" and not VERSION_HEADING.match(h)
     ]
@@ -99,12 +102,18 @@ class RepoHygieneTests(unittest.TestCase):
         self.assertEqual([], changelog_problems(text))
 
     def test_changelog_check_accepts_release_please_headings_and_rejects_junk(self) -> None:
-        # release-please writes `## [0.2.0](compare-url) (date)` above the hand-kept [Unreleased] block.
+        # release-please writes `## [0.2.0](compare-url) (date)` above [Unreleased]; the release PR
+        # must move [Unreleased] back to the top by hand (Keep a Changelog 1.1.0).
         generated = (
             "# Changelog\n\n## [0.2.0](https://github.com/o/r/compare/v0.1.0...v0.2.0) (2026-12-01)\n\n"
             "### Added\n- x\n\n## [Unreleased]\n\n### Fixed\n- y\n\n## [0.1.0] - 2026-11-01\n"
         )
-        self.assertEqual([], changelog_problems(generated))
+        self.assertEqual(["[Unreleased] must be the first heading"], changelog_problems(generated))
+        fixed = (
+            "# Changelog\n\n## [Unreleased]\n\n## [0.2.0](https://github.com/o/r/compare/v0.1.0...v0.2.0)"
+            " (2026-12-01)\n\n### Added\n- x\n\n## [0.1.0] - 2026-11-01\n"
+        )
+        self.assertEqual([], changelog_problems(fixed))
         self.assertTrue(changelog_problems("## [Unreleased]\n\n## Version 2\n"))
         self.assertTrue(changelog_problems("## [0.1.0] - 2026-11-01\n"))  # no [Unreleased] at all
         self.assertTrue(changelog_problems("## [Unreleased]\n\n### Misc\n- z\n"))
