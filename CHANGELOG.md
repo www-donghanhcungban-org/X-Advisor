@@ -2,14 +2,13 @@
 
 Định dạng theo [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/). Dự án dùng [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html); các bản `0.y.z` chưa ổn định và API có thể đổi.
 
+## [Unreleased]
+
 ## [0.2.1](https://github.com/www-donghanhcungban-org/X-Advisor/compare/v0.2.0...v0.2.1) (2026-12-02)
 
+### Changed
 
-### Removed
-
-* hoàn nguyên cài lại khung 3.39.0 ([#36](https://github.com/www-donghanhcungban-org/X-Advisor/issues/36)) ([#37](https://github.com/www-donghanhcungban-org/X-Advisor/issues/37)) ([e611527](https://github.com/www-donghanhcungban-org/X-Advisor/commit/e611527e9ae89cfd5a36d17d194ff73051eea468))
-
-## [Unreleased]
+* Không đổi mã hay API của thư viện: bản này chỉ đổi quy trình phát hành. `release-please` chạy theo yêu cầu thay vì mỗi lần push vào `main` (D-012), tệp `VERSION` phải khớp `pyproject.toml` và có test kiểm (D-011), README mô tả các bước phát hành.
 
 ## [0.2.0](https://github.com/www-donghanhcungban-org/X-Advisor/releases/tag/v0.2.0) (2026-12-01)
 
