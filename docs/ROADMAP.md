@@ -77,7 +77,7 @@ Bảng 23 nhóm ở trên giữ tiêu chí gốc. Cột dưới đây ghi điề
 | P0 12 | Đạt ở mức công cụ: nhật ký không bí mật, truy vết, ngân sách, backup và restore giữ sender tắt. | Diễn tập định kỳ, cảnh báo ra ngoài. |
 | P0 13 | Một phần: bộ chạy eval có dev và holdout, báo cáo theo model, ý định, lỗi, chi phí. | Bộ tình huống thật và pilot có người duyệt. |
 
-Không được gọi bản này là MVP production hay pilot: mới là lõi offline chạy được từ đầu đến cuối bằng `python3 -m x_advisor demo --pipeline`.
+Không được gọi bản này là MVP production hay pilot: mới là lõi offline chạy được từ đầu đến cuối bằng `python3 -m x_advisor demo --pipeline`. Lỗi chặn phát hành AUD-CODE-026 đã được tái hiện: giá trong nháp có thể cũ khi duyệt và gửi, vì hệ thống chưa kiểm lại hiệu lực nguồn ở hai bước đó.
 
 ## Điều kiện đóng issue
 
