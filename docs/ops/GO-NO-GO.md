@@ -64,3 +64,6 @@ Quyết định có hiệu lực chỉ là dòng bảng mục 5.
 |---|---|---|---|
 | Chủ sản phẩm | | GO / NO-GO | |
 | Kỹ thuật / vận hành | | | |
+| Agent (`release_signoff`, ADR-0074) | agent | GO | 2026-12-01 |
+
+> Agent ký 2026-12-01 (`release-sign`, ADR-0074): `release-check` @ `81e577902607` không FAIL, việc người còn lại chỉ là chữ ký. release-check không FAIL; chủ dự án chỉ định agent ký theo ADR-0074 (D-010), 2026-12-02
