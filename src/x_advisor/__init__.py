@@ -1,5 +1,16 @@
 """X-Advisor reference foundation; offline, with in-memory and SQLite reference stores."""
 
+from .contracts import (
+    Capabilities,
+    ChannelPort,
+    ContractError,
+    HealthStatus,
+    ModelAdapter,
+    PolicyDecision,
+    ProposedAction,
+    ReplyProposal,
+    decide_policy,
+)
 from .domain import (
     Approval,
     Conversation,
@@ -18,6 +29,7 @@ from .domain import (
     UnknownConversationError,
     UnknownDraftError,
 )
+from .jobs import Job, JobState
 from .migrations import MigrationError, SchemaTooNewError
 from .policy import PolicyViolation
 from .sqlite_store import SqliteStore
@@ -26,6 +38,15 @@ from .workflow import Advisor, EventConflictError, InMemoryAdvisor
 
 __all__ = [
     "Advisor",
+    "Capabilities",
+    "ChannelPort",
+    "ContractError",
+    "HealthStatus",
+    "ModelAdapter",
+    "PolicyDecision",
+    "ProposedAction",
+    "ReplyProposal",
+    "decide_policy",
     "InMemoryStore",
     "MigrationError",
     "SchemaTooNewError",
@@ -43,6 +64,8 @@ __all__ = [
     "EventConflictError",
     "InboundEvent",
     "InMemoryAdvisor",
+    "Job",
+    "JobState",
     "OutboundMessage",
     "PolicyViolation",
     "Provenance",

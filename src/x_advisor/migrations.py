@@ -87,7 +87,34 @@ _V1_DOWN = (
     "DROP TABLE conversations",
 )
 
-MIGRATIONS: tuple[Migration, ...] = (Migration(1, "initial_workflow_schema", _V1_UP, _V1_DOWN),)
+_JOB_STATES = "'queued','leased','done','dead'"
+
+# Expand only: a new table, no change to v1 tables, so v1 code still reads a v2 file's drafts.
+_V2_UP = (
+    f"""CREATE TABLE jobs (
+        job_id INTEGER PRIMARY KEY AUTOINCREMENT,
+        tenant_id TEXT NOT NULL,
+        channel TEXT NOT NULL,
+        channel_account_id TEXT NOT NULL,
+        conversation_id TEXT NOT NULL,
+        customer_id TEXT NOT NULL,
+        event_id TEXT NOT NULL,
+        state TEXT NOT NULL CHECK (state IN ({_JOB_STATES})),
+        attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+        lease_owner TEXT,
+        lease_expires_ms INTEGER,
+        last_error TEXT,
+        UNIQUE (tenant_id, channel, channel_account_id, conversation_id, event_id),
+        FOREIGN KEY ({_KEY_COLUMNS}) REFERENCES conversations ({_KEY_COLUMNS})
+    ) STRICT""",
+    "CREATE INDEX jobs_by_state ON jobs (state, job_id)",
+)
+_V2_DOWN = ("DROP TABLE jobs",)
+
+MIGRATIONS: tuple[Migration, ...] = (
+    Migration(1, "initial_workflow_schema", _V1_UP, _V1_DOWN),
+    Migration(2, "inbox_job_queue", _V2_UP, _V2_DOWN),
+)
 LATEST_VERSION = MIGRATIONS[-1].version
 
 _LOG_TABLE = (

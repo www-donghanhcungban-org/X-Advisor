@@ -81,6 +81,17 @@ class Advisor:
             self._cancel_pending(key, "stale_conversation")
             return True
 
+    def ingest(self, event: InboundEvent) -> bool:
+        """Store an inbound event and queue its job in one transaction; the channel may ACK after this.
+
+        Returns whether the event was new. An exact replay changes nothing but still makes sure the
+        event has a job, so an event received without one is picked up; a conflicting reuse raises.
+        """
+        with self._store.transaction():
+            is_new = self.receive(event)
+            self._store.add_job(event.key, event.event_id)
+            return is_new
+
     def create_draft(
         self,
         key: ConversationKey,

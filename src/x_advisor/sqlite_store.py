@@ -33,6 +33,7 @@ from .domain import (
     InboundEvent,
     Provenance,
 )
+from .jobs import MAX_ATTEMPTS_EXCEEDED, Job, JobState, check_error_text, check_lease_arguments
 from .migrations import LATEST_VERSION, MigrationError, SchemaTooNewError, migrate
 from .store import PENDING_STATES, UNRESOLVED_STATES, EventIdentity
 
@@ -45,6 +46,23 @@ _DRAFT_COLUMNS = (
     f"draft_id, {_KEY_COLUMNS}, content, conversation_version, revision, state, approval_json, "
     "provider_message_id, failure_reason, provenance_json, resolution_json"
 )
+
+
+_KEY_COLUMN_LIST = tuple(_KEY_COLUMNS.split(", "))
+_JOB_COLUMNS = f"job_id, {_KEY_COLUMNS}, event_id, state, attempts, lease_owner, lease_expires_ms, last_error"
+
+
+def _job_from(row: tuple[Any, ...]) -> Job:
+    return Job(
+        job_id=row[0],
+        key=ConversationKey(*row[1:6]),
+        event_id=row[6],
+        state=JobState(row[7]),
+        attempts=row[8],
+        lease_owner=row[9],
+        lease_expires_ms=row[10],
+        last_error=row[11],
+    )
 
 
 def _key_values(key: ConversationKey) -> tuple[str, str, str, str, str]:
@@ -167,7 +185,8 @@ def _refuse_foreign_database(conn: sqlite3.Connection) -> None:
         raise SchemaTooNewError(f"database schema {version} is newer than supported {LATEST_VERSION}")
     if version < 0:
         raise MigrationError("database has a negative schema version; it is not an X-Advisor database")
-    if version >= 1 and not names >= _EXPECTED_TABLES:
+    expected = _EXPECTED_TABLES | ({"jobs"} if version >= 2 else frozenset())
+    if version >= 1 and not names >= expected:
         raise MigrationError("database claims a schema version but lacks the X-Advisor tables")
 
 
@@ -349,6 +368,85 @@ class SqliteStore:
             (*(state.value for state in UNRESOLVED_STATES), *_key_values(key)),
         ).fetchone()
         return row is not None
+
+    def add_job(self, key: ConversationKey, event_id: str) -> Job | None:
+        try:
+            cursor = self._conn.execute(
+                # S608: chỉ nối hằng của module và dấu ?; mọi giá trị đi qua tham số SQL.
+                f"INSERT INTO jobs ({_KEY_COLUMNS}, event_id, state) VALUES (?, ?, ?, ?, ?, ?, 'queued') "  # noqa: S608
+                "ON CONFLICT (tenant_id, channel, channel_account_id, conversation_id, event_id) DO NOTHING",
+                (*_key_values(key), event_id),
+            )
+        except sqlite3.IntegrityError as exc:
+            if "FOREIGN KEY" in str(exc):
+                raise ValueError("unknown conversation") from None
+            raise
+        if cursor.rowcount == 0:
+            return None
+        return self.get_job(int(cursor.lastrowid or 0))
+
+    def get_job(self, job_id: int) -> Job | None:
+        row = self._conn.execute(
+            # S608: chỉ nối hằng của module và dấu ?; mọi giá trị đi qua tham số SQL.
+            f"SELECT {_JOB_COLUMNS} FROM jobs WHERE job_id = ?",  # noqa: S608
+            (job_id,),
+        ).fetchone()
+        return None if row is None else _job_from(row)
+
+    def list_jobs(self, state: JobState) -> tuple[Job, ...]:
+        rows = self._conn.execute(
+            # S608: chỉ nối hằng của module và dấu ?; mọi giá trị đi qua tham số SQL.
+            f"SELECT {_JOB_COLUMNS} FROM jobs WHERE state = ? ORDER BY job_id",  # noqa: S608
+            (state.value,),
+        ).fetchall()
+        return tuple(_job_from(row) for row in rows)
+
+    def lease_next_job(self, owner: str, now_ms: int, lease_ms: int, max_attempts: int) -> Job | None:
+        check_lease_arguments(owner, now_ms, lease_ms, max_attempts)
+        same_conversation = " AND ".join(f"older.{column} = jobs.{column}" for column in _KEY_COLUMN_LIST)
+        with self.transaction():  # BEGIN IMMEDIATE: a second connection waits instead of racing
+            while True:
+                row = self._conn.execute(
+                    # S608: chỉ nối hằng của module và dấu ?; mọi giá trị đi qua tham số SQL.
+                    f"SELECT {_JOB_COLUMNS} FROM jobs WHERE state IN ('queued', 'leased') "  # noqa: S608
+                    "AND job_id = (SELECT MIN(older.job_id) FROM jobs AS older "
+                    f"WHERE older.state IN ('queued', 'leased') AND {same_conversation}) "
+                    "AND (state = 'queued' OR lease_expires_ms <= ?) ORDER BY job_id LIMIT 1",
+                    (now_ms,),
+                ).fetchone()
+                if row is None:
+                    return None
+                job = _job_from(row)
+                if job.attempts >= max_attempts:
+                    self._conn.execute(
+                        "UPDATE jobs SET state = 'dead', lease_owner = NULL, lease_expires_ms = NULL, "
+                        "last_error = COALESCE(last_error, ?) WHERE job_id = ?",
+                        (MAX_ATTEMPTS_EXCEEDED, job.job_id),
+                    )
+                    continue
+                self._conn.execute(
+                    "UPDATE jobs SET state = 'leased', attempts = attempts + 1, lease_owner = ?, "
+                    "lease_expires_ms = ? WHERE job_id = ?",
+                    (owner, now_ms + lease_ms, job.job_id),
+                )
+                return self.get_job(job.job_id)
+
+    def complete_job(self, job: Job) -> bool:
+        cursor = self._conn.execute(
+            "UPDATE jobs SET state = 'done', lease_owner = NULL, lease_expires_ms = NULL "
+            "WHERE job_id = ? AND state = 'leased' AND lease_owner = ? AND attempts = ?",
+            (job.job_id, job.lease_owner, job.attempts),
+        )
+        return cursor.rowcount == 1
+
+    def fail_job(self, job: Job, error: str) -> bool:
+        check_error_text(error)
+        cursor = self._conn.execute(
+            "UPDATE jobs SET state = 'queued', lease_owner = NULL, lease_expires_ms = NULL, last_error = ? "
+            "WHERE job_id = ? AND state = 'leased' AND lease_owner = ? AND attempts = ?",
+            (error, job.job_id, job.lease_owner, job.attempts),
+        )
+        return cursor.rowcount == 1
 
     def tenant_ids(self) -> frozenset[str]:
         """Tenants that have a conversation here; lets tools refuse a database they do not own."""
