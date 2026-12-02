@@ -37,6 +37,8 @@ class BudgetTracker()
   method remaining(tenant_id, now_ms)
 class Capabilities()
   fields: deployment_id, input_modalities, structured_output, cost_per_call_minor
+class CaseOutcome()
+  fields: decision, content, deployment_id, cost_minor, error
 class ChannelPort(Protocol)
   method normalize_inbound(raw)
   method send(message)
@@ -63,6 +65,14 @@ class DraftTrace()
   method as_dict()
 class EntryKind(str, Enum)
   members: PRODUCT, FAQ, POLICY
+class EvalCase()
+  fields: case_id, conversation_id, tenant_id, intent, customer_text, expected_decision, must_contain, must_not_contain
+class EvalReport()
+  fields: total, passed, cost_minor, by_model, by_intent, by_error
+  method as_dict()
+  method render()
+class EvalSet()
+  fields: dev, holdout
 exception EventConflictError(ValueError)
 class HandoffTopics()
   fields: phrases, approved
@@ -225,5 +235,10 @@ class Verdict()
 function backup_database(source, destination)
 function credential_status(expires_at_ms, now_ms, warn_before_ms)
 function decide_policy(proposal)
+function evaluate(cases, runner)
+function evaluate_set(evalset, runner)
+function judge(case, outcome)
+function load_cases(text)
 function restore_database(backup, target, *, replace=...)
+function split_cases(cases, *, holdout_percent, seed)
 function trace_draft(advisor, draft_id)
