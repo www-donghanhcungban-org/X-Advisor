@@ -188,6 +188,15 @@ def _draft_from(row: tuple[Any, ...]) -> Draft:
 _EXPECTED_TABLES = frozenset({"schema_migrations", "conversations", "events", "drafts", "settings"})
 
 
+def expected_tables(version: int) -> frozenset[str]:
+    """The tables a database at schema ``version`` must have; a look-alike name is not enough."""
+    return (
+        _EXPECTED_TABLES
+        | ({"jobs"} if version >= 2 else frozenset())
+        | ({"outbox"} if version >= 3 else frozenset())
+    )
+
+
 def _refuse_foreign_database(conn: sqlite3.Connection) -> None:
     """Refuse a file that is not ours before any PRAGMA changes it.
 
@@ -209,12 +218,7 @@ def _refuse_foreign_database(conn: sqlite3.Connection) -> None:
         raise SchemaTooNewError(f"database schema {version} is newer than supported {LATEST_VERSION}")
     if version < 0:
         raise MigrationError("database has a negative schema version; it is not an X-Advisor database")
-    expected = (
-        _EXPECTED_TABLES
-        | ({"jobs"} if version >= 2 else frozenset())
-        | ({"outbox"} if version >= 3 else frozenset())
-    )
-    if version >= 1 and not names >= expected:
+    if version >= 1 and not names >= expected_tables(version):
         raise MigrationError("database claims a schema version but lacks the X-Advisor tables")
 
 

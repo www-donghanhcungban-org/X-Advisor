@@ -17,13 +17,14 @@ from __future__ import annotations
 import hmac
 import json
 import secrets
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from typing import Any
 
 from . import webhook as _webhook
 from .domain import ConversationKey, Draft, DraftState, UnknownDraftError, normalize_text, require_identifier
+from .ops import OpsLog
 from .outbox import OutboxState
 from .policy import PolicyViolation
 from .webhook import LOOPBACK_HOSTS, LengthError, QuietHTTPServer, declared_body_length
@@ -103,11 +104,24 @@ class Operator:
 
 
 class ReviewConsole:
+    """Review logic. With ``log`` and ``clock`` (milliseconds since the Unix epoch) given together, every
+    approval, edit and failed sign-in is recorded for tracing; the log never receives a token."""
+
     def __init__(
-        self, advisor: Advisor, *, operators: Mapping[str, Operator], recent_events: int = 5
+        self,
+        advisor: Advisor,
+        *,
+        operators: Mapping[str, Operator],
+        recent_events: int = 5,
+        log: OpsLog | None = None,
+        clock: Callable[[], int] | None = None,
     ) -> None:
         if type(recent_events) is not int or recent_events < 1:
             raise ValueError("recent_events must be a positive integer")
+        if (log is None) != (clock is None):
+            raise ValueError("log and clock are given together or not at all")
+        self._log = log
+        self._clock = clock
         entries = []
         for token, operator in operators.items():
             if not isinstance(token, str) or not token or not token.isascii():
@@ -125,16 +139,20 @@ class ReviewConsole:
 
     def authenticate(self, token: str | None) -> Operator:
         """The operator behind a token; raises ``ConsoleAuthError`` for anything else."""
-        if not isinstance(token, str) or not token:
-            raise ConsoleAuthError
-        presented = token.encode("utf-8", "surrogatepass")  # a lone surrogate is a mismatch, not an error
         found: Operator | None = None
-        for known, operator in self._operators:  # every entry is compared, so a match does not exit early
-            if hmac.compare_digest(presented, known):
-                found = operator
+        if isinstance(token, str) and token:
+            presented = token.encode("utf-8", "surrogatepass")  # a lone surrogate is a mismatch, not an error
+            for known, operator in self._operators:  # every entry is compared, so a match does not exit early
+                if hmac.compare_digest(presented, known):
+                    found = operator
         if found is None:
+            self._record("console.auth_failed")
             raise ConsoleAuthError
         return found
+
+    def _record(self, kind: str, **fields: str | int | bool) -> None:
+        if self._log is not None and self._clock is not None:
+            self._log.record(kind, at_ms=self._clock(), **fields)
 
     @staticmethod
     def _require_scope(operator: Operator, tenant_id: str) -> None:
@@ -210,6 +228,9 @@ class ReviewConsole:
             raise ConsoleError(409, str(exc)) from None
         except ValueError:
             raise ConsoleError(400, "bad_request") from None
+        self._record(
+            "console.approve", operator_id=operator.operator_id, draft_id=draft_id, revision=approved.revision
+        )
         return ApprovalResult(approved.draft_id, approved.revision, entry.outbox_id, entry.state)
 
     def revise(
@@ -228,6 +249,9 @@ class ReviewConsole:
             raise ConsoleError(409, str(exc)) from None
         except ValueError:
             raise ConsoleError(400, "bad_request") from None
+        self._record(
+            "console.revise", operator_id=operator.operator_id, draft_id=draft_id, revision=revised.revision
+        )
         return self._view(revised)
 
 
