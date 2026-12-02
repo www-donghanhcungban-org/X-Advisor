@@ -78,3 +78,10 @@
 - Chọn: Thêm VERSION=0.2.0, release-please vẫn cắt bản; VERSION đồng bộ tay khi phát hành
 - Lý do (tiêu chí chất lượng cuối): Chủ dự án chỉ định agent ký theo ADR-0074; release-check chỉ gắn GO-NO-GO với VERSION nên thiếu file thì không ký được. Repo không có workflow tag từ VERSION nên không thêm cơ chế cắt bản thứ hai.
 - Đường lùi: Xoá file VERSION; ký vẫn nằm trong GO-NO-GO
+
+### D-012 · 2026-12-02T02:10:41+00:00 · Release-please chạy mỗi lần push main hay theo yêu cầu?
+
+- Phương án: (1) Mỗi push vào main (hiện tại) · (2) Chỉ workflow_dispatch
+- Chọn: Chỉ workflow_dispatch
+- Lý do (tiêu chí chất lượng cuối): PR phát hành bị tạo lại sau mỗi merge, giữ số PR nhỏ nhất và chặn gh pr ready của mọi PR sau (LOOP-STOP-031); PR do GITHUB_TOKEN không có CI nên phải đóng mở lại tay. Chạy theo yêu cầu bỏ cả hai vướng mắc, người hoặc agent chạy gh workflow run khi thật sự phát hành.
+- Đường lùi: Khôi phục on: push: branches: [main] trong release-please.yml và test_release_config

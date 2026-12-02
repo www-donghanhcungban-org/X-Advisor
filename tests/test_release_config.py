@@ -54,11 +54,13 @@ class ReleaseConfigTests(unittest.TestCase):
         self.assertLessEqual(sections, allowed)
         self.assertLessEqual({"Added", "Fixed"}, sections)
 
-    def test_workflow_pins_the_action_and_only_runs_on_the_default_branch(self) -> None:
+    def test_workflow_pins_the_action_and_only_runs_on_demand(self) -> None:
         for ref in re.findall(r"(?m)^\s*-?\s*uses: (\S+)", WORKFLOW):
             self.assertRegex(ref, r"@[0-9a-f]{40}$")
-        self.assertRegex(WORKFLOW, r"(?s)on:\s+push:\s+branches: \[main\]")
-        self.assertNotRegex(WORKFLOW, r"(?m)^\s+pull_request")
+        # On demand only: a release PR recreated after every push to main blocks `gh pr ready`
+        # for later PRs (LOOP-STOP-031) and a GITHUB_TOKEN PR gets no CI (D-012).
+        self.assertRegex(WORKFLOW, r"(?s)\non:\s+workflow_dispatch:\s*\n\s*\npermissions:")
+        self.assertNotRegex(WORKFLOW, r"(?m)^\s+(push|pull_request|schedule)\b")
 
     def test_workflow_publishes_to_no_registry(self) -> None:
         # No registry credentials or OIDC publishing until a pilot exists (D-005).
