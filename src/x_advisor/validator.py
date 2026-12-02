@@ -77,7 +77,8 @@ _UNITS |= {"trieu": 1_000_000, "tr": 1_000_000}
 _NUMBER = r"\d+(?:[.,]\d+)*"
 _AMOUNT = re.compile(
     rf"(?<![\w.,])(?P<number>{_NUMBER})\s*"
-    r"(?:(?P<unit>k|nghìn|nghin|ngàn|ngan|triệu|trieu|tr)(?!\w)|(?P<cur>đ|₫|vnđ|vnd|đồng|dong)(?!\w))",
+    r"(?:(?P<unit>k|nghìn|nghin|ngàn|ngan|triệu|trieu|tr)(?:vnđ|vnd|đ|₫|đồng|dong)?(?!\w)"
+    r"|(?P<cur>đ|₫|vnđ|vnd|đồng|dong)(?!\w))",
     re.IGNORECASE,
 )
 _GROUPED = re.compile(r"\d{1,3}(?:[.,]\d{3})+")
@@ -100,9 +101,15 @@ def extract_amounts_vnd(text: str) -> list[int | None]:
     return [_parse_amount(m["number"], m["unit"]) for m in _AMOUNT.finditer(text)]
 
 
-_SPLIT_UNIT = re.compile(r"(?<![\w.,])\d+\s*(?:k|nghìn|nghin|ngàn|ngan|triệu|trieu|tr)\d+", re.IGNORECASE)
+_SPLIT_UNIT = re.compile(
+    r"(?<![\w.,])\d+\s*(?:k|nghìn|nghin|ngàn|ngan|triệu|trieu|tr)\s*\d+(?![\w.,]\d)", re.IGNORECASE
+)
 _HALF = re.compile(r"(?<!\w)rưỡi(?!\w)|(?<!\w)ruoi(?!\w)", re.IGNORECASE)
-_BARE = re.compile(r"(?<![\w.,])\d{1,3}(?:[.,]\d{3})+(?![\w.,]\d)|(?<![\w.,])\d{5,}(?!\w)")
+_BARE = re.compile(
+    r"(?<![\w.,])\d{1,3}(?:[.,]\d{3})+(?![\w.,]\d)"
+    r"|(?<![\w.,])\d{1,3}(?:[  ]\d{3})+(?![\w.,]\d)(?!\w)"
+    r"|(?<![\w.,])\d{5,}(?!\w)"
+)
 
 
 def extract_price_like_vnd(text: str) -> list[int | None]:
@@ -117,7 +124,7 @@ def extract_price_like_vnd(text: str) -> list[int | None]:
     found += [None for _ in _SPLIT_UNIT.finditer(rest)]
     rest = _SPLIT_UNIT.sub(" ", rest)
     found += [None for _ in _HALF.finditer(rest)]
-    found += [int(re.sub(r"[.,]", "", m.group())) for m in _BARE.finditer(rest)]
+    found += [int(re.sub(r"[.,\s]", "", m.group())) for m in _BARE.finditer(rest)]
     return found
 
 
@@ -167,12 +174,18 @@ class Validator:
             for entry in cited
             if entry.kind is EntryKind.PRODUCT and entry.currency == "VND" and entry.price_minor is not None
         }
-        for amount in extract_price_like_vnd(proposal.content):
-            if amount is None or amount not in backed:
-                reasons.append(
-                    "unsupported_price:unparsable" if amount is None else f"unsupported_price:{amount}"
-                )
-                handoff = True
+        marked = len(extract_amounts_vnd(proposal.content))
+        for index, amount in enumerate(extract_price_like_vnd(proposal.content)):
+            if amount is not None and amount in backed:
+                continue
+            if amount is None:
+                reasons.append("unsupported_price:unparsable")
+            elif index < marked:
+                reasons.append(f"unsupported_price:{amount}")
+            else:
+                # A bare number may be a phone, account or OTP: never copy its digits into a reason or log.
+                reasons.append("unsupported_price:unmarked")
+            handoff = True
 
         reasons += [f"model_risk_flag:{flag}" for flag in proposal.risk_flags]
         if proposal.risk_flags:

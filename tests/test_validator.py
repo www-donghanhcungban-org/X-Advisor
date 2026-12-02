@@ -119,6 +119,22 @@ class GroundingTests(unittest.TestCase):
                 verdict = self.check(proposal(text, ["product:sku-1@1"]))
                 self.assertIs(PolicyDecision.HANDOFF, verdict.decision)
 
+    def test_units_split_by_spaces_or_followed_by_a_currency_are_still_checked(self) -> None:
+        for text in ("Áo thun giá 1 triệu 2", "Áo thun giá 1tr 5", "Áo thun giá 250 000"):
+            with self.subTest(text=text):
+                verdict = self.check(proposal(text, ["product:sku-1@1"]))
+                self.assertIs(PolicyDecision.HANDOFF, verdict.decision)
+        verdict = self.check(proposal("Áo thun giá 199kVND", ["product:sku-1@1"]))
+        self.assertIs(PolicyDecision.REQUIRE_APPROVAL, verdict.decision)  # 199kVND is the cited 199.000
+
+    def test_digits_of_an_unmarked_number_never_appear_in_the_reasons(self) -> None:
+        for text in ("Shop sẽ gọi lại số 0901234567 của bạn.", "STK 0123456789012, mã 123456"):
+            with self.subTest(text=text):
+                verdict = self.check(proposal(text, ["product:sku-1@1"]))
+                self.assertIs(PolicyDecision.HANDOFF, verdict.decision)
+                self.assertIn("unsupported_price:unmarked", verdict.reasons)
+                self.assertFalse(any(ch.isdigit() for r in verdict.reasons for ch in r.split(":", 1)[-1]))
+
     def test_small_plain_numbers_in_a_reply_are_not_prices(self) -> None:
         verdict = self.check(proposal("Áo thun size 42, mở cửa 08:00–17:00, đơn 12345", ["product:sku-1@1"]))
         self.assertIs(PolicyDecision.HANDOFF, verdict.decision)  # five digits could be a price
