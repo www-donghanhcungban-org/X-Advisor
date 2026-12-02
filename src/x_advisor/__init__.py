@@ -34,6 +34,18 @@ from .domain import (
 from .jobs import Job, JobState
 from .knowledge import EntryKind, KnowledgeBase, KnowledgeEntry, KnowledgeError
 from .migrations import MigrationError, SchemaTooNewError
+from .ops import (
+    AuthFailureMonitor,
+    BudgetExceededError,
+    BudgetTracker,
+    DraftTrace,
+    OpsLog,
+    RestoreError,
+    backup_database,
+    credential_status,
+    restore_database,
+    trace_draft,
+)
 from .outbox import DispatchResult, OutboxEntry, OutboxState
 from .policy import PolicyViolation
 from .router import (
@@ -85,7 +97,17 @@ __all__ = [
     "EventConflictError",
     "InboundEvent",
     "InMemoryAdvisor",
+    "AuthFailureMonitor",
+    "BudgetExceededError",
+    "BudgetTracker",
     "DispatchResult",
+    "DraftTrace",
+    "OpsLog",
+    "RestoreError",
+    "backup_database",
+    "credential_status",
+    "restore_database",
+    "trace_draft",
     "EntryKind",
     "OutboxEntry",
     "OutboxState",

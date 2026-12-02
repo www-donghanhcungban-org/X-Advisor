@@ -10,6 +10,7 @@ class Advisor()
   method get_draft(draft_id)
   method hold_after_restore()
   method ingest(event)
+  method outbox_entries(draft_id)
   method pending_drafts(key=...)
   method receive(event)
   method reconcile_outbox()
@@ -25,6 +26,15 @@ class Approval()
   fields: draft_id, draft_revision, recipient, conversation_version, content_sha256, approver_id
 class Attempt()
   fields: deployment_id, outcome
+class AuthFailureMonitor()
+  init(*, threshold, window_ms, log=...)
+  method failure(source, now_ms)
+  method success(source)
+exception BudgetExceededError(Exception)
+class BudgetTracker()
+  init(limits, *, warn_percent=..., log=...)
+  method charge(tenant_id, cost_minor, now_ms)
+  method remaining(tenant_id, now_ms)
 class Capabilities()
   fields: deployment_id, input_modalities, structured_output, cost_per_call_minor
 class ChannelPort(Protocol)
@@ -48,6 +58,9 @@ class Draft()
   fields: draft_id, key, content, conversation_version, revision, state, approval, provider_message_id, failure_reason, provenance, resolution
 class DraftState(str, Enum)
   members: DRAFT, APPROVED, SENDING, SENT, DELIVERY_UNKNOWN, FAILED, CANCELLED
+class DraftTrace()
+  fields: draft_id, revision, state, recipient, content_sha256, content_length, conversation_version, provenance, approval, provider_message_id, failure_reason, resolution, outbox
+  method as_dict()
 class EntryKind(str, Enum)
   members: PRODUCT, FAQ, POLICY
 exception EventConflictError(ValueError)
@@ -114,6 +127,10 @@ exception ModelCancelledError(Exception)
 class ModelErrorKind(str, Enum)
   members: QUOTA, TIMEOUT, UNAVAILABLE, MALFORMED, REFUSAL, CANCELLED
 exception ModelRefusedError(Exception)
+class OpsLog()
+  init(capacity=...)
+  method events(kind=...)
+  method record(kind, *, at_ms, fields)
 class OutboundMessage()
   fields: recipient, content, operation_id
 class OutboxEntry()
@@ -130,6 +147,7 @@ class Provenance()
 class ReplyProposal()
   fields: schema_version, content, intent, source_refs, proposed_action, product_refs, missing_fields, risk_flags, ignored_fields
   method from_mapping(data)
+exception RestoreError(Exception)
 class RouteResult()
   fields: proposal, deployment_id, attempts, spent_minor
 class Router()
@@ -204,4 +222,8 @@ class Validator()
   method validate(tenant_id, customer_text, proposal, *, now_ms)
 class Verdict()
   fields: decision, reasons, cited
+function backup_database(source, destination)
+function credential_status(expires_at_ms, now_ms, warn_before_ms)
 function decide_policy(proposal)
+function restore_database(backup, target, *, replace=...)
+function trace_draft(advisor, draft_id)

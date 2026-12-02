@@ -27,6 +27,7 @@ from x_advisor import (
     Provenance,
     webhook,
 )
+from x_advisor.ops import OpsLog
 from x_advisor.review_console import (
     _PAGE,
     ConsoleAuthError,
@@ -135,6 +136,47 @@ class AccessTests(ConsoleCase):
         for tenants in (frozenset(), frozenset({"*"}), "tenant-a"):
             with self.subTest(tenants=tenants), self.assertRaises(ValueError):
                 Operator("operator-a", tenants)  # type: ignore[arg-type]
+
+
+class TraceTests(ConsoleCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.log = OpsLog()
+        self.console = ReviewConsole(self.advisor, operators=operators(), log=self.log, clock=lambda: 1_234)
+
+    def test_edits_approvals_and_failed_sign_ins_are_recorded_without_any_token(self) -> None:
+        self.customer_says("Giờ mở cửa?")
+        draft_id = self.draft()
+        with self.assertRaises(ConsoleAuthError):
+            self.console.pending("wrong-key")
+        self.console.revise(OPERATOR_KEY, draft_id, "Bản sửa", revision=1, recipient=KEY)
+        self.console.approve(SECOND_KEY, draft_id, revision=2, recipient=KEY, content="Bản sửa")
+        kinds = [(event.kind, event.at_ms) for event in self.log.events()]
+        self.assertEqual(
+            [("console.auth_failed", 1_234), ("console.revise", 1_234), ("console.approve", 1_234)], kinds
+        )
+        revise, approve = self.log.events("console.revise")[0], self.log.events("console.approve")[0]
+        self.assertEqual(
+            ("operator-a", draft_id, 2),
+            tuple(revise.fields[k] for k in ("operator_id", "draft_id", "revision")),
+        )
+        self.assertEqual("operator-c", approve.fields["operator_id"])
+        everything = repr(self.log.events())
+        for secret in ("wrong-key", OPERATOR_KEY, SECOND_KEY):
+            self.assertNotIn(secret, everything)
+
+    def test_a_refused_request_is_not_recorded_as_a_decision(self) -> None:
+        self.customer_says("Giờ mở cửa?")
+        draft_id = self.draft()
+        with self.assertRaises(ConsoleError):
+            self.console.approve(OPERATOR_KEY, draft_id, revision=1, recipient=KEY, content="khác")
+        self.assertEqual((), self.log.events("console.approve"))
+
+    def test_log_and_clock_come_together(self) -> None:
+        with self.assertRaises(ValueError):
+            ReviewConsole(self.advisor, operators=operators(), log=OpsLog())
+        with self.assertRaises(ValueError):
+            ReviewConsole(self.advisor, operators=operators(), clock=lambda: 0)
 
 
 class ScopeTests(ConsoleCase):
