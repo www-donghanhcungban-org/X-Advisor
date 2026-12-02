@@ -78,6 +78,26 @@ class SqliteStoreTests(unittest.TestCase):
         second.set_kill_switch(True)
         self.assertTrue(Advisor(self.open())._store.kill_switch())
 
+    def test_cited_sources_survive_reopen_and_a_record_without_them_reads_as_none(self) -> None:
+        first = Advisor(self.open(), id_factory=lambda: "draft-1")
+        first.receive(InboundEvent(self.key, "e1", "Giờ mở cửa?"))
+        provenance = Provenance(
+            "tenant-a", "dep-1", "model-x", "p1", "kb-2", source_refs=("faq:hours@1", "product:sku-1@2")
+        )
+        first.create_draft(self.key, "Mở cửa 08:00.", expected_conversation_version=1, provenance=provenance)
+        stored = Advisor(self.open()).get_draft("draft-1").provenance
+        self.assertEqual(("faq:hours@1", "product:sku-1@2"), stored.source_refs if stored else None)
+
+        # A row written before source_refs existed has no such key in its JSON.
+        raw = sqlite3.connect(self.path)
+        self.addCleanup(raw.close)
+        legacy = '{"tenant_id": "tenant-a", "deployment_id": "dep-1", "model_id": "model-x", '
+        legacy += '"prompt_version": "p1", "knowledge_revision": "kb-2"}'
+        raw.execute("UPDATE drafts SET provenance_json = ? WHERE draft_id = 'draft-1'", (legacy,))
+        raw.commit()
+        old = Advisor(self.open()).get_draft("draft-1").provenance
+        self.assertEqual(() if old else None, old.source_refs if old else None)
+
     def test_state_survives_reopen_with_events_in_order_and_full_draft_fidelity(self) -> None:
         advisor = Advisor(self.open(), id_factory=lambda: "draft-1")
         advisor.set_kill_switch(False)

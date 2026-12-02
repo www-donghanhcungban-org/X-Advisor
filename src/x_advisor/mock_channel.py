@@ -23,8 +23,9 @@ class MockChannel:
     kind = "mock"
 
     def __init__(self, secret: str, *, tenant_id: str, channel_account_id: str) -> None:
-        if not isinstance(secret, str) or not secret:
-            raise ValueError("secret must be a nonempty string")
+        if not isinstance(secret, str) or not secret or not secret.isascii():
+            # HTTP header values reach the connector decoded as Latin-1, so only ASCII compares reliably.
+            raise ValueError("secret must be a nonempty ASCII string")
         require_identifier(tenant_id, "tenant_id")
         require_identifier(channel_account_id, "channel_account_id")
         self._secret = secret.encode("utf-8")
@@ -41,8 +42,9 @@ class MockChannel:
         presented = next((value for name, value in headers.items() if name.lower() == AUTH_HEADER), None)
         if not isinstance(presented, str):
             return False
-        # Compare bytes: ``compare_digest`` rejects non-ASCII ``str`` and a mismatch must not raise.
-        return hmac.compare_digest(presented.encode("utf-8"), self._secret)
+        # Compare bytes: ``compare_digest`` rejects non-ASCII ``str``; ``surrogatepass`` keeps a lone
+        # surrogate from raising, so any mismatch is simply False.
+        return hmac.compare_digest(presented.encode("utf-8", "surrogatepass"), self._secret)
 
     def normalize_inbound(self, raw: Mapping[str, Any]) -> InboundEvent:
         if raw.get("type") != "text":
