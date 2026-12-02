@@ -59,20 +59,38 @@ Sự kiện gửi từ công cụ chat quản trị OA có thể có `admin_id`,
 
 ## Sao lưu `SqliteStore` (chế độ WAL)
 
-`SqliteStore` chạy ở chế độ WAL nên dữ liệu mới nhất có thể còn nằm ở tệp `-wal` cạnh tệp chính. **Không sao lưu bằng cách chép riêng tệp `.sqlite3`**: bản chép có thể thiếu các giao dịch gần nhất hoặc hỏng. Dùng API sao lưu của SQLite, an toàn khi có tiến trình khác đang ghi:
+`SqliteStore` chạy ở chế độ WAL nên dữ liệu mới nhất có thể còn nằm ở tệp `-wal` cạnh tệp chính. **Không sao lưu bằng cách chép riêng tệp `.sqlite3`**: bản chép có thể thiếu các giao dịch gần nhất hoặc hỏng. Dùng `backup_database`, an toàn khi có tiến trình khác đang ghi (API backup của SQLite), không bao giờ ghi đè bản sao lưu cũ và chỉ giữ lại bản đã qua kiểm tra toàn vẹn:
 
 ```python
-import sqlite3
+from x_advisor import backup_database, restore_database
 
-source = sqlite3.connect("x-advisor.sqlite3")
-target = sqlite3.connect("x-advisor-backup.sqlite3")
-with target:
-    source.backup(target)
-target.close()
-source.close()
+backup_database("x-advisor.sqlite3", "backup-2026-12-02.sqlite3")
 ```
 
-Hoặc dùng `sqlite3 x-advisor.sqlite3 ".backup x-advisor-backup.sqlite3"`. Sao lưu trước mọi migration. Sau khi khôi phục, công tắc dừng gửi phải được bật lại có chủ đích sau khi đối soát (xem bảng sự cố ở trên). Quy trình này mới là hướng dẫn, chưa được diễn tập định kỳ, nên `SqliteStore` vẫn chưa phải outbox production.
+Sao lưu trước mọi migration và theo lịch của đơn vị vận hành.
+
+### Khôi phục (runbook MVP)
+
+Bản sao lưu có thể thiếu các tin đã gửi sau thời điểm sao lưu. Vì vậy sau khi khôi phục **không được gửi gì cho tới khi đối soát lịch sử gửi với kênh**. `restore_database` làm điều đó thành một phần của thao tác khôi phục: nó kiểm tra bản sao lưu, sao chép sang tệp tạm, đưa schema lên bản hiện tại, bật kill switch, đặt cờ chờ đối soát, hủy mọi nháp chưa gửi, rồi mới đổi tên tệp tạm thành tệp đích. Tệp đích vì vậy không bao giờ xuất hiện mà thiếu chốt.
+
+1. Dừng mọi worker và tiến trình đang mở cơ sở dữ liệu.
+2. `restore_database("backup-2026-12-02.sqlite3", "x-advisor.sqlite3", replace=True)`. Không có `replace=True` thì lệnh từ chối ghi đè. Bản sao lưu hỏng, không phải cơ sở dữ liệu X-Advisor hoặc mới hơn phần mềm bị từ chối và tệp đích giữ nguyên.
+3. Mở lại bằng `SqliteStore`. Mọi `dispatch_next` trả `paused`; mọi nháp đã duyệt trước đó đã bị hủy và entry outbox tương ứng sẽ bị hủy khi worker chạy, không gửi.
+4. Với từng nháp `sending` hoặc `delivery_unknown`, so với kênh rồi `resolve_delivery` kèm bằng chứng.
+5. Khi không còn gửi chưa rõ: `confirm_reconciled(operator_id, bằng chứng)`, sau đó `set_kill_switch(False)`. Trước bước 5, `set_kill_switch(False)` bị từ chối với `reconciliation_pending`.
+6. `reconcile_outbox()` đóng các entry HELD mà nháp đã có kết quả; entry HELD vì vượt số lần lease và chưa từng gửi có thể `requeue_held_outbox`.
+
+Khôi phục mới được diễn tập trên một máy bằng dữ liệu giả. Diễn tập định kỳ ở môi trường vận hành thật là điều kiện trước pilot.
+
+## Chạy các thành phần offline
+
+Mọi thứ dưới đây chạy trên dữ liệu giả và chỉ nghe loopback; đặt sau một proxy có TLS và đệm toàn bộ yêu cầu nếu cần lộ ra mạng.
+
+- `WebhookReceiver` (`make_server`): xác thực qua kênh, ghi sự kiện và job rồi ACK; sự kiện không hỗ trợ được ACK và đếm trong `stats`, xung đột ID trả 200 và đếm `conflict`, lỗi kho trả 503 để kênh gửi lại.
+- `ReviewConsole` (`make_console_server`): mỗi người duyệt có token và tập tenant; mọi duyệt mang đúng nội dung đã thấy; sửa nháp tạo revision mới và vô hiệu duyệt cũ. Truyền `OpsLog` và `clock` để ghi ai sửa, ai duyệt.
+- `Pipeline.process_next`: chuyển một job thành nháp có nguồn hoặc chuyển người; không có đường tự gửi. Gửi là bước riêng `Advisor.dispatch_next` sau khi người duyệt.
+- `BudgetTracker`, `AuthFailureMonitor`, `credential_status`, `trace_draft`: xem docstring của `x_advisor.ops`.
+- `evaluate_set`: chạy bộ tình huống, báo cáo dev và holdout riêng; chỉ số holdout mới là số đáng tin.
 
 ## Xóa và bảo vệ dữ liệu
 

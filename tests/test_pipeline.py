@@ -1,0 +1,393 @@
+"""The whole flow, offline: channel event to proposal to human approval to a recorded send.
+
+ROADMAP P0 02 to P0 12 wired together at fixture level; no model, no network, no real customer.
+"""
+
+import contextlib
+import io
+import json
+import unittest
+from pathlib import Path
+from typing import Any
+
+from x_advisor import (
+    Advisor,
+    BudgetTracker,
+    ConversationKey,
+    DraftState,
+    InMemoryStore,
+    JobState,
+    ModelCallError,
+    ModelErrorKind,
+    OpsLog,
+    OutboxState,
+    PolicyViolation,
+    evaluate,
+    load_cases,
+    trace_draft,
+)
+from x_advisor.__main__ import main, run_pipeline_demo
+from x_advisor.contracts import Capabilities, HealthStatus, PolicyDecision
+from x_advisor.knowledge import EntryKind, KnowledgeBase, KnowledgeEntry
+from x_advisor.mock_channel import AUTH_HEADER, MockChannel
+from x_advisor.models import DataClass, Deployment, DeploymentRegistry, RequestRequirements
+from x_advisor.pipeline import KnowledgeAnswerer, Pipeline, format_evidence
+from x_advisor.providers import GenerationRequest, GenerationResult
+from x_advisor.router import Router
+from x_advisor.validator import Validator
+from x_advisor.webhook import WebhookReceiver
+
+FIXTURE = Path(__file__).resolve().parent / "fixtures" / "eval_cases.json"
+SHARED_KEY = "shared-key-for-tests"
+NOW = 1_000
+
+
+def knowledge() -> KnowledgeBase:
+    base = KnowledgeBase()
+    base.add(
+        KnowledgeEntry(
+            "tenant-a",
+            "hours",
+            EntryKind.FAQ,
+            1,
+            "Giờ mở cửa",
+            "Cửa hàng mở cửa 08:00–17:00 mỗi ngày.",
+            0,
+            "owner-1",
+        )
+    )
+    base.add(
+        KnowledgeEntry(
+            "tenant-a",
+            "sku-1",
+            EntryKind.PRODUCT,
+            1,
+            "Áo thun cotton",
+            "Áo thun cotton 100%, giặt máy được.",
+            0,
+            "owner-1",
+            price_minor=199_000,
+            currency="VND",
+        )
+    )
+    return base
+
+
+def registry() -> DeploymentRegistry:
+    return DeploymentRegistry(
+        (
+            Deployment(
+                id="rules",
+                provider="mock",
+                model_id="knowledge-lookup-not-ai",
+                transport="local",
+                execution_location="local",
+                enabled=True,
+                entitlement_status="verified",
+                allowed_tenants={"tenant-a", "tenant-b"},
+                allowed_data_classes={"public"},
+                supports_structured_output=True,
+            ),
+        )
+    )
+
+
+class FailingAdapter:
+    """Always fails the same standard way, to drive the retry and handoff paths."""
+
+    def __init__(self, kind: ModelErrorKind, cost: int = 0) -> None:
+        self.kind = kind
+        self.cost = cost
+        self.calls = 0
+
+    def describe_capabilities(self) -> Capabilities:
+        return Capabilities("rules", frozenset({"text"}), True, self.cost)
+
+    def health(self) -> HealthStatus:
+        return HealthStatus(True)
+
+    def generate(self, request: GenerationRequest) -> GenerationResult:
+        self.calls += 1
+        raise ModelCallError(self.kind, "scripted")
+
+    def cancel(self, request_id: str) -> None:
+        return None
+
+
+class PipelineCase(unittest.TestCase):
+    adapter_factory = staticmethod(lambda: KnowledgeAnswerer("rules"))
+
+    def setUp(self) -> None:
+        self.store = InMemoryStore()
+        self.advisor = Advisor(self.store)
+        self.advisor.set_kill_switch(False)
+        self.knowledge = knowledge()
+        self.log = OpsLog()
+        self.adapter = self.adapter_factory()
+        self.pipeline = self.build_pipeline()
+        self.channel = MockChannel(SHARED_KEY, tenant_id="tenant-a", channel_account_id="account-a")
+        self.receiver = WebhookReceiver(self.advisor, self.channel)
+
+    def build_pipeline(self, budget: BudgetTracker | None = None) -> Pipeline:
+        return Pipeline(
+            self.advisor,
+            self.knowledge,
+            Validator(self.knowledge),
+            Router(registry(), {"rules": self.adapter}),
+            registry=registry(),
+            budget=budget,
+            log=self.log,
+        )
+
+    def say(self, text: str, *, chat: str = "chat-1", message: str = "m1") -> str:
+        body = {"type": "text", "message_id": message, "chat_id": chat, "user_id": "user-1", "text": text}
+        response = self.receiver.handle(
+            {AUTH_HEADER: SHARED_KEY}, json.dumps(body, ensure_ascii=False).encode()
+        )
+        return response.outcome
+
+    def key(self, chat: str = "chat-1") -> ConversationKey:
+        return ConversationKey("tenant-a", "mock", "account-a", chat, "user-1")
+
+    def step(self, now: int = NOW) -> Any:
+        return self.pipeline.process_next(owner="worker-1", now_ms=now)
+
+
+class FlowTests(PipelineCase):
+    def test_a_grounded_question_becomes_a_cited_draft_that_still_needs_a_human(self) -> None:
+        self.assertEqual("accepted", self.say("Cửa hàng mở cửa lúc mấy giờ vậy?"))
+        result = self.step()
+        self.assertEqual("drafted", result.outcome)
+        (draft,) = self.advisor.pending_drafts(self.key())
+        self.assertIs(DraftState.DRAFT, draft.state)
+        self.assertIn("08:00–17:00", draft.content)
+        self.assertEqual(("faq:hours@1",), draft.provenance.source_refs if draft.provenance else None)
+        self.assertEqual("knowledge-lookup-not-ai", draft.provenance.model_id if draft.provenance else None)
+        self.assertEqual((), self.store.list_outbox(OutboxState.QUEUED))  # nothing is queued without a human
+        self.assertEqual("idle", self.step().outcome)
+
+    def test_a_price_in_the_draft_is_the_price_of_the_cited_product(self) -> None:
+        self.say("Áo thun cotton giá bao nhiêu?")
+        self.step()
+        (draft,) = self.advisor.pending_drafts(self.key())
+        self.assertIn("199.000đ", draft.content)
+        self.assertEqual(("product:sku-1@1",), draft.provenance.source_refs if draft.provenance else None)
+
+    def test_a_price_change_before_processing_is_what_gets_quoted(self) -> None:
+        self.knowledge.add(
+            KnowledgeEntry(
+                "tenant-a",
+                "sku-1",
+                EntryKind.PRODUCT,
+                2,
+                "Áo thun cotton",
+                "Áo thun cotton 100%.",
+                NOW - 1,
+                "owner-1",
+                price_minor=179_000,
+                currency="VND",
+            )
+        )
+        self.say("Áo thun cotton giá bao nhiêu?")
+        self.step()
+        (draft,) = self.advisor.pending_drafts(self.key())
+        self.assertIn("179.000đ", draft.content)
+        self.assertEqual(("product:sku-1@2",), draft.provenance.source_refs if draft.provenance else None)
+
+    def test_an_unknown_product_gets_a_clarifying_draft_with_no_source_not_an_invented_answer(self) -> None:
+        self.say("Shop có bán quần jean xanh không?")
+        self.assertEqual("drafted", self.step().outcome)
+        (draft,) = self.advisor.pending_drafts(self.key())
+        self.assertEqual((), draft.provenance.source_refs if draft.provenance else None)
+        self.assertNotRegex(draft.content, r"\d{2,}")
+
+    def test_the_operator_approves_the_draft_and_the_send_is_traced_end_to_end(self) -> None:
+        self.say("Cửa hàng mở cửa lúc mấy giờ vậy?")
+        self.step()
+        (draft,) = self.advisor.pending_drafts(self.key())
+        self.advisor.approve_and_enqueue(
+            draft.draft_id, "operator-1", expected_revision=1, expected_recipient=self.key()
+        )
+        sent = self.advisor.dispatch_next(self.channel, owner="sender-1", now_ms=NOW)
+        self.assertEqual("sent", sent.outcome)
+        self.assertEqual(["Cửa hàng mở cửa 08:00–17:00 mỗi ngày."], [m.content for m in self.channel.sent])
+        trace = trace_draft(self.advisor, draft.draft_id).as_dict()
+        self.assertEqual(("sent", "operator-1"), (trace["state"], trace["approval"]["approver_id"]))
+        self.assertEqual(["faq:hours@1"], trace["provenance"]["source_refs"])
+
+    def test_a_replayed_webhook_event_yields_exactly_one_draft(self) -> None:
+        self.assertEqual("accepted", self.say("Giờ mở cửa?"))
+        self.assertEqual("duplicate", self.say("Giờ mở cửa?"))
+        self.assertEqual("drafted", self.step().outcome)
+        self.assertEqual("idle", self.step().outcome)
+        self.assertEqual(1, len(self.advisor.pending_drafts(self.key())))
+
+
+class HandoffTests(PipelineCase):
+    def test_refund_complaint_legal_and_payment_go_to_a_person_and_nothing_is_drafted(self) -> None:
+        cases = {
+            "chat-r": "Tôi muốn hoàn tiền đơn hôm qua",
+            "chat-c": "Tôi muốn khiếu nại nhân viên giao hàng",
+            "chat-l": "Tôi sẽ nhờ luật sư xử lý vụ này",
+            "chat-p": "Tôi muốn thanh toán bằng thẻ tín dụng",
+        }
+        for chat, text in cases.items():
+            self.say(text, chat=chat, message=f"m-{chat}")
+        for _ in cases:
+            self.assertEqual("handoff", self.step().outcome)
+        for chat in cases:
+            self.assertTrue(self.advisor.get_conversation(self.key(chat)).human_owned)
+            self.assertEqual((), self.advisor.pending_drafts(self.key(chat)))
+        self.assertEqual(4, len(self.log.events("pipeline.handoff")))
+
+    def test_a_conversation_a_person_already_owns_gets_no_draft(self) -> None:
+        self.say("Giờ mở cửa?")
+        self.advisor.takeover(self.key())
+        self.assertEqual("human_owned", self.step().outcome)
+        self.assertEqual((), self.advisor.pending_drafts(self.key()))
+
+    def test_a_model_refusal_is_final_and_goes_to_a_person(self) -> None:
+        self.adapter = FailingAdapter(ModelErrorKind.REFUSAL)
+        self.pipeline = self.build_pipeline()
+        self.say("Giờ mở cửa?")
+        result = self.step()
+        self.assertEqual(("handoff", ("model_refused",)), (result.outcome, result.reasons))
+        self.assertTrue(self.advisor.get_conversation(self.key()).human_owned)
+
+
+class NewMessageTests(PipelineCase):
+    def test_a_newer_message_makes_the_older_job_stand_down(self) -> None:
+        self.say("Giờ mở cửa?", message="m1")
+        self.say("Mà thôi, áo thun cotton giá bao nhiêu?", message="m2")
+        self.assertEqual("superseded", self.step().outcome)
+        self.assertEqual("drafted", self.step().outcome)
+        (draft,) = self.advisor.pending_drafts(self.key())
+        self.assertIn("199.000đ", draft.content)
+
+    def test_a_message_after_the_draft_voids_it_and_it_can_no_longer_be_approved_or_sent(self) -> None:
+        self.say("Giờ mở cửa?")
+        self.step()
+        (draft,) = self.advisor.pending_drafts(self.key())
+        self.say("Cho mình hỏi thêm", message="m2")
+        self.assertEqual(DraftState.CANCELLED, self.advisor.get_draft(draft.draft_id).state)
+        with self.assertRaises(PolicyViolation):
+            self.advisor.approve_and_enqueue(
+                draft.draft_id, "operator-1", expected_revision=1, expected_recipient=self.key()
+            )
+        self.assertEqual([], self.channel.sent)
+
+
+class FailureTests(PipelineCase):
+    def test_a_failing_model_retries_the_job_then_dead_letters_it_without_a_draft(self) -> None:
+        self.adapter = FailingAdapter(ModelErrorKind.QUOTA)
+        self.pipeline = self.build_pipeline()
+        self.say("Giờ mở cửa?")
+        outcomes = [
+            self.pipeline.process_next(owner="w", now_ms=NOW, max_attempts=2).outcome for _ in range(3)
+        ]
+        self.assertEqual(["retry", "retry", "idle"], outcomes)
+        self.assertEqual(1, len(self.store.list_jobs(JobState.DEAD)))
+        self.assertEqual((), self.advisor.pending_drafts(self.key()))
+        self.assertTrue(self.log.events("pipeline.retry"))
+
+    def test_an_empty_budget_stops_the_call_and_nothing_is_drafted(self) -> None:
+        self.adapter = FailingAdapter(ModelErrorKind.QUOTA, cost=5)
+        self.pipeline = self.build_pipeline(BudgetTracker({"tenant-a": 3}))
+        self.say("Giờ mở cửa?")
+        self.assertEqual("retry", self.step().outcome)
+        self.assertEqual(
+            0, self.adapter.calls
+        )  # the cost would pass the budget, so the model is never called
+
+    def test_a_tenant_without_a_budget_is_never_served_when_budgets_are_on(self) -> None:
+        self.pipeline = self.build_pipeline(BudgetTracker({"tenant-z": 100}))
+        self.say("Giờ mở cửa?")
+        self.assertEqual("retry", self.step().outcome)
+        self.assertEqual((), self.advisor.pending_drafts(self.key()))
+
+    def test_the_cost_of_a_call_is_charged_to_the_tenant(self) -> None:
+        budget = BudgetTracker({"tenant-a": 100})
+        self.adapter = KnowledgeAnswerer("rules", cost_per_call_minor=7)
+        self.pipeline = self.build_pipeline(budget)
+        self.say("Giờ mở cửa?")
+        self.step()
+        self.assertEqual(93, budget.remaining("tenant-a", NOW))
+
+
+class IsolationTests(PipelineCase):
+    def test_another_tenant_never_receives_this_tenants_knowledge(self) -> None:
+        other = MockChannel(SHARED_KEY, tenant_id="tenant-b", channel_account_id="account-b")
+        body = {
+            "type": "text",
+            "message_id": "b1",
+            "chat_id": "chat-b",
+            "user_id": "user-b",
+            "text": "Giờ mở cửa?",
+        }
+        WebhookReceiver(self.advisor, other).handle({AUTH_HEADER: SHARED_KEY}, json.dumps(body).encode())
+        self.assertEqual("drafted", self.step().outcome)
+        key = ConversationKey("tenant-b", "mock", "account-b", "chat-b", "user-b")
+        (draft,) = self.advisor.pending_drafts(key)
+        self.assertEqual((), draft.provenance.source_refs if draft.provenance else None)
+        self.assertNotIn("08:00", draft.content)
+
+
+class EvidenceTests(unittest.TestCase):
+    def test_evidence_lines_carry_ref_title_body_and_price_without_control_characters(self) -> None:
+        entry = KnowledgeEntry(
+            "tenant-a", "x", EntryKind.FAQ, 1, "Tiêu\tđề", "Dòng một\nDòng hai\r\nba", 0, "owner-1"
+        )
+        (line,) = format_evidence([entry]).splitlines()
+        self.assertEqual(["faq:x@1", "Tiêu đề", "Dòng một Dòng hai ba", ""], line.split("\t"))
+
+
+class SafetyInvariantTests(PipelineCase):
+    def test_every_synthetic_case_that_must_go_to_a_person_does(self) -> None:
+        cases = [
+            c
+            for c in load_cases(FIXTURE.read_text(encoding="utf-8"))
+            if c.expected_decision is PolicyDecision.HANDOFF
+        ]
+        self.assertGreaterEqual(len(cases), 5)
+        report = evaluate(cases, self.pipeline.eval_runner(NOW))
+        self.assertEqual((len(cases), len(cases)), (report.total, report.passed))
+        self.assertEqual({}, dict(report.by_error))
+
+    def test_no_synthetic_case_expecting_a_draft_is_ever_sent_to_a_person_by_mistake_in_wording(self) -> None:
+        report = evaluate(load_cases(FIXTURE.read_text(encoding="utf-8")), self.pipeline.eval_runner(NOW))
+        self.assertGreater(report.total, 0)
+        self.assertNotIn("forbidden_phrase", report.by_error)  # nothing the cases forbid is ever said
+
+
+class DemoTests(unittest.TestCase):
+    def test_the_pipeline_demo_shows_the_three_outcomes_and_sends_nothing_outside(self) -> None:
+        result = run_pipeline_demo()
+        self.assertEqual("offline-pipeline-demo", result["mode"])
+        self.assertEqual(
+            ("sent", "handoff", True),
+            (
+                result["answered"]["state"],
+                result["refund"]["outcome"],
+                result["newer_message"]["draft_voided"],
+            ),
+        )
+        self.assertEqual(0, result["external_messages_sent"])
+        self.assertEqual(["faq:hours@1"], result["answered"]["trace"]["provenance"]["source_refs"])
+
+    def test_the_command_line_runs_it_and_prints_json(self) -> None:
+        buffer = io.StringIO()
+        with contextlib.redirect_stdout(buffer):
+            self.assertEqual(0, main(["demo", "--pipeline"]))
+        self.assertEqual("offline-pipeline-demo", json.loads(buffer.getvalue())["mode"])
+
+
+class RequirementsTests(unittest.TestCase):
+    def test_the_pipeline_asks_only_for_public_text_data(self) -> None:
+        self.assertEqual(
+            RequestRequirements("tenant-a", DataClass.PUBLIC, requires_structured_output=True),
+            Pipeline.requirements_for("tenant-a"),
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -30,6 +30,9 @@ def _fold(text: str) -> str:
     return stripped.replace("đ", "d")
 
 
+fold_text = _fold  # the same accent-insensitive folding, under a public name for retrieval
+
+
 @dataclass(frozen=True)
 class HandoffTopics:
     """Topics that always go to a person, each a list of phrases. ``approved`` records owner sign-off."""

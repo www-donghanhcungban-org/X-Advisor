@@ -55,7 +55,7 @@ Luật dưới đây có trước khi cài khung và **thắng** luật chung kh
 - An AI result is a proposal. Only the workflow and channel policy may authorize sending.
 - Bind approvals to immutable recipient identity, exact content, draft revision and conversation version.
 - Preserve tenant isolation, local-only routing, human takeover and unknown-delivery behavior when changing the core.
-- The in-memory reference is single-process and non-durable. Do not describe it as a production queue or transactional outbox. `SqliteStore` is durable and safe across connections on one machine, but it is still only a reference store: no worker lease, retry scheduler, encryption at rest, retention or tested backup, so do not call it a production outbox either.
+- The in-memory reference is single-process and non-durable. Do not describe it as a production queue or transactional outbox. `SqliteStore` is durable and safe across connections on one machine, but it is still only a reference store: its job and outbox leases are fenced yet exercised on one machine only, and it has no automatic retry scheduler, encryption at rest, retention or multi-machine support, so do not call it a production outbox either.
 - Never commit access tokens, session cookies, customer conversations or real customer data.
 - Use synthetic fixtures. Exercise changed failure paths with meaningful tests.
 - Run `PYTHONPATH=src python3 -m unittest discover -s tests -v` and `PYTHONPATH=src python3 -m x_advisor demo` before submitting changes.
