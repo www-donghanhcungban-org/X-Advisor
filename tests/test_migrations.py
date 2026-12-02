@@ -32,11 +32,30 @@ class MigrationTests(unittest.TestCase):
         self.assertEqual(LATEST_VERSION, migrate(self.conn))
         self.assertEqual(LATEST_VERSION, current_version(self.conn))
         self.assertEqual(
-            {"conversations", "events", "drafts", "settings", "schema_migrations"},
+            {"conversations", "events", "drafts", "settings", "jobs", "schema_migrations"},
             tables(self.conn),
         )
         logged = self.conn.execute("SELECT version, name FROM schema_migrations").fetchall()
         self.assertEqual([(m.version, m.name) for m in MIGRATIONS], logged)
+
+    def test_the_job_queue_migration_only_adds_a_table_and_keeps_workflow_data(self):
+        migrate(self.conn, target=1)
+        self.conn.execute(
+            "INSERT INTO conversations VALUES ('t', 'c', 'a', 'chat', 'cust', 3, 0)",
+        )
+        self.conn.execute(
+            "INSERT INTO events (tenant_id, channel, channel_account_id, conversation_id, customer_id, "
+            "event_id, text) VALUES ('t', 'c', 'a', 'chat', 'cust', 'e1', 'xin chào')",
+        )
+        self.assertNotIn("jobs", tables(self.conn))
+        self.assertEqual(2, migrate(self.conn, target=2))
+        self.assertIn("jobs", tables(self.conn))
+        self.assertEqual(1, self.conn.execute("SELECT COUNT(*) FROM events").fetchone()[0])
+        self.assertEqual(0, self.conn.execute("SELECT COUNT(*) FROM jobs").fetchone()[0])
+        # Going back is the documented development-only path and removes just the new table.
+        self.assertEqual(1, migrate(self.conn, target=1, allow_data_loss=True))
+        self.assertNotIn("jobs", tables(self.conn))
+        self.assertEqual(1, self.conn.execute("SELECT COUNT(*) FROM events").fetchone()[0])
 
     def test_migrating_again_changes_nothing(self):
         migrate(self.conn)

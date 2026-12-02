@@ -86,3 +86,10 @@
 - Lý do (tiêu chí chất lượng cuối): PR phát hành bị tạo lại sau mỗi merge, giữ số PR nhỏ nhất và chặn gh pr ready của mọi PR sau (LOOP-STOP-031); PR do GITHUB_TOKEN không có CI nên phải đóng mở lại tay. Chạy theo yêu cầu bỏ cả hai vướng mắc, người hoặc agent chạy gh workflow run khi thật sự phát hành.
 - Đường lùi: Khôi phục on: push: branches: [main] trong release-please.yml và test_release_config
 - Đính chính (review #39): đổi trigger chỉ bỏ vướng mắc số PR nhỏ nhất. PR do GITHUB_TOKEN vẫn không có CI (đóng rồi mở lại bằng tài khoản người) và merge PR phát hành không còn tự tạo tag, phải chạy lại workflow; hai bước này ghi ở README và đầu release-please.yml.
+
+### D-013 · 2026-12-02T04:01:47+00:00 · Duyệt PLAN-mvp-2026-12-02: phạm vi MVP làm được offline
+
+- Phương án: (1) Chỉ làm các mô đun MVP kiểm được offline ở mức fixture (12 task, thư viện chuẩn), việc cần khoá hoặc người ghi riêng và defer · (2) Dừng chờ chủ dự án cấp tài khoản kênh, khoá model và danh sách nghiệp vụ
+- Chọn: Chỉ làm các mô đun MVP kiểm được offline ở mức fixture (12 task, thư viện chuẩn), việc cần khoá hoặc người ghi riêng và defer
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: không tuyên bố mức bằng chứng cao hơn thực có (ROADMAP §Điều kiện đóng issue); mỗi mô đun độc lập, có đường lùi, test được; không đụng tiền, khoá, dữ liệu thật; không chờ người khi còn việc làm được.
+- Đường lùi: Đánh dấu task chưa làm [~] và xoá module tương ứng; mỗi lát là một PR riêng nên hoàn nguyên từng lát

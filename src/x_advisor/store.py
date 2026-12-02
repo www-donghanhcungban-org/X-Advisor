@@ -9,9 +9,18 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import AbstractContextManager, contextmanager
+from dataclasses import replace
 from typing import Protocol
 
 from .domain import Conversation, ConversationKey, Draft, DraftState, InboundEvent
+from .jobs import (
+    MAX_ATTEMPTS_EXCEEDED,
+    UNFINISHED_JOB_STATES,
+    Job,
+    JobState,
+    check_error_text,
+    check_lease_arguments,
+)
 
 EventIdentity = tuple[str, str, str, str, str]
 
@@ -62,12 +71,49 @@ class Store(Protocol):
 
     def set_kill_switch(self, enabled: bool) -> None: ...
 
+    def add_job(self, key: ConversationKey, event_id: str) -> Job | None:
+        """Queue a job for an event of an existing conversation.
+
+        Returns None when the conversation already has a job for this event ID; raises
+        ``ValueError`` for a conversation that does not exist.
+        """
+        ...
+
+    def get_job(self, job_id: int) -> Job | None: ...
+
+    def list_jobs(self, state: JobState) -> tuple[Job, ...]:
+        """Jobs in one state, oldest first (``DEAD`` is the dead-letter list)."""
+        ...
+
+    def lease_next_job(self, owner: str, now_ms: int, lease_ms: int, max_attempts: int) -> Job | None:
+        """Lease the oldest eligible job, or return None. See ``jobs`` for the ordering rules."""
+        ...
+
+    def complete_job(self, job: Job) -> bool:
+        """Mark a leased job done; False when the lease was lost (expired and taken over)."""
+        ...
+
+    def fail_job(self, job: Job, error: str) -> bool:
+        """Release a leased job back to the queue with an error; False when the lease was lost."""
+        ...
+
+
+def _same_lease(current: Job | None, job: Job) -> bool:
+    return (
+        current is not None
+        and current.state is JobState.LEASED
+        and current.lease_owner == job.lease_owner
+        and current.attempts == job.attempts
+    )
+
 
 class InMemoryStore:
     def __init__(self) -> None:
         self._conversations: dict[ConversationKey, Conversation] = {}
         self._events: dict[EventIdentity, InboundEvent] = {}
         self._drafts: dict[str, Draft] = {}
+        self._jobs: dict[int, Job] = {}
+        self._job_events: set[EventIdentity] = set()
         self._kill_switch = True
 
     @contextmanager
@@ -121,3 +167,71 @@ class InMemoryStore:
 
     def set_kill_switch(self, enabled: bool) -> None:
         self._kill_switch = enabled
+
+    def add_job(self, key: ConversationKey, event_id: str) -> Job | None:
+        if key not in self._conversations:
+            raise ValueError("unknown conversation")
+        identity = (key.tenant_id, key.channel, key.channel_account_id, key.conversation_id, event_id)
+        if identity in self._job_events:
+            return None
+        self._job_events.add(identity)
+        job = Job(len(self._jobs) + 1, key, event_id, JobState.QUEUED)
+        self._jobs[job.job_id] = job
+        return job
+
+    def get_job(self, job_id: int) -> Job | None:
+        return self._jobs.get(job_id)
+
+    def list_jobs(self, state: JobState) -> tuple[Job, ...]:
+        return tuple(job for _, job in sorted(self._jobs.items()) if job.state is state)
+
+    def lease_next_job(self, owner: str, now_ms: int, lease_ms: int, max_attempts: int) -> Job | None:
+        check_lease_arguments(owner, now_ms, lease_ms, max_attempts)
+        while True:
+            heads: dict[ConversationKey, Job] = {}
+            for _, job in sorted(self._jobs.items()):
+                if job.state in UNFINISHED_JOB_STATES and job.key not in heads:
+                    heads[job.key] = job
+            candidate = next(
+                (
+                    job
+                    for job in heads.values()
+                    if job.state is JobState.QUEUED or (job.lease_expires_ms or 0) <= now_ms
+                ),
+                None,
+            )
+            if candidate is None:
+                return None
+            if candidate.attempts >= max_attempts:
+                self._jobs[candidate.job_id] = replace(
+                    candidate,
+                    state=JobState.DEAD,
+                    lease_owner=None,
+                    lease_expires_ms=None,
+                    last_error=candidate.last_error or MAX_ATTEMPTS_EXCEEDED,
+                )
+                continue
+            leased = replace(
+                candidate,
+                state=JobState.LEASED,
+                attempts=candidate.attempts + 1,
+                lease_owner=owner,
+                lease_expires_ms=now_ms + lease_ms,
+            )
+            self._jobs[leased.job_id] = leased
+            return leased
+
+    def complete_job(self, job: Job) -> bool:
+        if not _same_lease(self._jobs.get(job.job_id), job):
+            return False
+        self._jobs[job.job_id] = replace(job, state=JobState.DONE, lease_owner=None, lease_expires_ms=None)
+        return True
+
+    def fail_job(self, job: Job, error: str) -> bool:
+        check_error_text(error)
+        if not _same_lease(self._jobs.get(job.job_id), job):
+            return False
+        self._jobs[job.job_id] = replace(
+            job, state=JobState.QUEUED, lease_owner=None, lease_expires_ms=None, last_error=error
+        )
+        return True
