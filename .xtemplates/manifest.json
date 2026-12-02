@@ -92,9 +92,6 @@
   },
   "schema": 1,
   "source": {
-    "commit": "943ba624ae67c02af171ca84cedc4b6144f806c9",
-    "repo": "www-donghanhcungban-org/X-Templates",
-    "tag": "v3.39.0",
-    "verified": true
+    "untagged": "943ba624ae67c02af171ca84cedc4b6144f806c9"
   }
 }
