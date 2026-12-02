@@ -34,7 +34,7 @@ from .domain import (
     require_text,
     require_version,
 )
-from .jobs import MAX_ATTEMPTS_EXCEEDED
+from .jobs import MAX_ATTEMPTS_EXCEEDED, Job
 from .outbox import DispatchResult, OutboxEntry, OutboxState
 from .policy import PolicyViolation, validate_send
 from .store import InMemoryStore, Store, event_identity
@@ -62,6 +62,18 @@ class Advisor:
         if draft is None:
             raise UnknownDraftError(draft_id)
         return draft
+
+    def next_job(self, owner: str, now_ms: int, lease_ms: int = 60_000, max_attempts: int = 5) -> Job | None:
+        """Lease the next inbound-event job (see ``jobs``); None when there is nothing to do."""
+        return self._store.lease_next_job(owner, now_ms, lease_ms, max_attempts)
+
+    def finish_job(self, job: Job) -> bool:
+        """Mark a leased job done; False when the lease was lost."""
+        return self._store.complete_job(job)
+
+    def fail_job(self, job: Job, error: str) -> bool:
+        """Give a leased job back to the queue with a reason; False when the lease was lost."""
+        return self._store.fail_job(job, error)
 
     def pending_drafts(self, key: ConversationKey | None = None) -> tuple[Draft, ...]:
         """Drafts still ``draft`` or ``approved``, oldest first; all conversations when ``key`` is None."""

@@ -58,6 +58,7 @@ from .ops import (
     trace_draft,
 )
 from .outbox import DispatchResult, OutboxEntry, OutboxState
+from .pipeline import KnowledgeAnswerer, Pipeline, PipelineStep
 from .policy import PolicyViolation
 from .router import (
     AllDeploymentsFailedError,
@@ -109,6 +110,9 @@ __all__ = [
     "InboundEvent",
     "InMemoryAdvisor",
     "AuthFailureMonitor",
+    "KnowledgeAnswerer",
+    "Pipeline",
+    "PipelineStep",
     "CaseOutcome",
     "EvalCase",
     "EvalReport",

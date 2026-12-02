@@ -57,6 +57,28 @@ Có thể làm song song UI với backend contract, nhập tri thức với conn
 | P2 02 | CRM, social manager và X-Working. | Connector có ACL, data contract và giới hạn hành động. |
 | P2 03 | Tối ưu gateway, nhiều worker hoặc GPU. | Chỉ làm khi số liệu tải và chi phí cho thấy lợi ích. |
 
+## Trạng thái MVP offline (đối chiếu ngày 02/12/2026)
+
+Bảng 23 nhóm ở trên giữ tiêu chí gốc. Cột dưới đây ghi điều **đã chứng minh bằng test trên dữ liệu giả** (mức 1: fixture). Không mục nào đã được thử với Zalo thật, mô hình thật, khách thật hay người duyệt thật; đó là việc của người (H-001 đến H-004 trong `docs/autopilot/PLAN-mvp-2026-12-02.md`).
+
+| Mã | Mức fixture | Còn thiếu để đạt tiêu chí gốc |
+| --- | --- | --- |
+| P0 01 | Chưa. | Chủ nghiệp vụ duyệt danh sách câu trả lời được và phải chuyển người. Validator chỉ cưỡng chế bốn chủ đề cứng. |
+| P0 02 | Đạt: hợp đồng có schema version và test contract. | Chưa có adapter thật. |
+| P0 03 | Một phần: migration, tách tenant, secret chỉ ở dạng tham chiếu. | Retention, đầu mối xóa và mã hóa lưu trữ chưa làm. |
+| P0 04 | Một phần: receiver xác thực, ACK nhanh, chỉ loopback; kênh giả. | Connector Zalo thật và refresh token nguyên tử. |
+| P0 05 | Đạt trên một máy: inbox, dedupe, queue, lease có fencing, dead-letter. | Nhiều máy, lịch retry tự động. |
+| P0 06 | Đạt: version hội thoại, người giữ quyền, tin mới vô hiệu nháp cũ. | |
+| P0 07 | Một phần: router, ngân sách, từ chối là cuối cùng; mô hình giả. | Adapter API/CLI thật và parser CLI. |
+| P0 08 | Đạt: revision, hiệu lực [từ, đến), tenant, giá số nguyên. | Nhập dữ liệu thật đã duyệt. |
+| P0 09 | Đạt ở mức quy tắc: không nguồn hoặc chủ đề cứng thì chuyển người, giá phải khớp sản phẩm trích dẫn. | Chất lượng trả lời với dữ liệu thật. |
+| P0 10 | Đạt trên giao diện cục bộ: duyệt gắn nội dung chính xác, sửa sinh revision mới. | Xác thực người duyệt thật, kiểm thử người dùng. |
+| P0 11 | Đạt: outbox không trùng, kill switch, `delivery_unknown` không gửi lại. | Thử crash trên kênh thật. |
+| P0 12 | Đạt ở mức công cụ: nhật ký không bí mật, truy vết, ngân sách, backup và restore giữ sender tắt. | Diễn tập định kỳ, cảnh báo ra ngoài. |
+| P0 13 | Một phần: bộ chạy eval có dev và holdout, báo cáo theo model, ý định, lỗi, chi phí. | Bộ tình huống thật và pilot có người duyệt. |
+
+Không được gọi bản này là MVP production hay pilot: mới là lõi offline chạy được từ đầu đến cuối bằng `python3 -m x_advisor demo --pipeline`.
+
 ## Điều kiện đóng issue
 
 Mỗi issue cần người phụ trách, phạm vi, phụ thuộc, tiêu chí chấp nhận và bằng chứng kiểm thử. Phân biệt ba mức bằng chứng: chạy fixture offline, chạy adapter trên tài khoản thử, và nghiệm thu pilot. Không dùng mức thứ nhất để ghi hoàn tất mức thứ hai hoặc thứ ba.

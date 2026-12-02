@@ -183,7 +183,7 @@ class SchemaAndSourceTests(unittest.TestCase):
     def test_cli_accepts_no_secret_on_the_command_line(self) -> None:
         text = (SRC / "__main__.py").read_text(encoding="utf-8")
         flags = re.findall(r'add_argument\(\s*"(--[a-z-]+)"', text)
-        self.assertEqual({"--version", "--config", "--db"}, set(flags))
+        self.assertEqual({"--version", "--config", "--db", "--pipeline"}, set(flags))
         for flag in flags:
             self.assertNotRegex(flag, r"password|secret|token|key")
 
