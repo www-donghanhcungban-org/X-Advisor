@@ -141,6 +141,15 @@ class ReviewConsole:
         if tenant_id not in operator.tenant_ids:
             raise ConsoleError(403, "tenant_not_allowed")
 
+    def _require_visible(self, operator: Operator, draft_id: str) -> None:
+        """A draft outside the operator's tenants looks exactly like a draft that does not exist."""
+        try:
+            draft = self._advisor.get_draft(draft_id)
+        except UnknownDraftError:
+            raise ConsoleError(404, "unknown_draft") from None
+        if draft.key.tenant_id not in operator.tenant_ids:
+            raise ConsoleError(404, "unknown_draft")
+
     def _view(self, draft: Draft) -> DraftView:
         conversation = self._advisor.get_conversation(draft.key)
         provenance = draft.provenance
@@ -184,6 +193,7 @@ class ReviewConsole:
         """
         operator = self.authenticate(token)
         self._require_scope(operator, recipient.tenant_id)
+        self._require_visible(operator, draft_id)
         if not isinstance(content, str):
             raise ConsoleError(400, "bad_request")
         stored = self._advisor.pending_drafts(recipient)
@@ -207,6 +217,7 @@ class ReviewConsole:
     ) -> DraftView:
         operator = self.authenticate(token)
         self._require_scope(operator, recipient.tenant_id)
+        self._require_visible(operator, draft_id)
         try:
             revised = self._advisor.revise_draft(
                 draft_id, content, expected_revision=revision, expected_recipient=recipient

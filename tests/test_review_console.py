@@ -148,6 +148,17 @@ class ScopeTests(ConsoleCase):
         self.assertEqual([self.own], [v.draft_id for v in self.console.pending(OPERATOR_KEY)])
         self.assertEqual([self.foreign], [v.draft_id for v in self.console.pending(FOREIGN_KEY)])
 
+    def test_another_tenants_draft_looks_exactly_like_one_that_does_not_exist(self) -> None:
+        for revision in (1, 2):  # a guessed revision must reveal nothing either
+            with self.subTest(revision=revision):
+                with self.assertRaisesRegex(ConsoleError, "unknown_draft") as foreign:
+                    self.approve(self.foreign, revision=revision, recipient=KEY, content="x")
+                with self.assertRaisesRegex(ConsoleError, "unknown_draft") as missing:
+                    self.approve("no-such-draft", revision=revision, recipient=KEY, content="x")
+                self.assertEqual(missing.exception.status, foreign.exception.status)
+        with self.assertRaisesRegex(ConsoleError, "unknown_draft"):
+            self.console.revise(OPERATOR_KEY, self.foreign, "x", revision=1, recipient=KEY)
+
     def test_an_operator_cannot_approve_or_edit_another_tenants_draft(self) -> None:
         with self.assertRaisesRegex(ConsoleError, "tenant_not_allowed"):
             self.approve(self.foreign, recipient=FOREIGN)
@@ -269,6 +280,7 @@ class PageTests(unittest.TestCase):
             self.assertNotIn(forbidden, _PAGE)
         self.assertIn("textContent", _PAGE)
         self.assertIn("buttons.approve.disabled = text.value !== d.content", _PAGE)
+        self.assertIn("text.oninput = sync; sync();", _PAGE)  # re-checked on every edit and once at the start
         self.assertIn("content: text.value", _PAGE)  # the approval carries the text that was on screen
 
 
@@ -473,6 +485,19 @@ class HttpTests(HttpCase):
         status, body, _ = self.call("GET", "/api/drafts")
         self.assertEqual((503, "unavailable"), (status, body["error"]))
         self.assertNotIn("secret", json.dumps(body))
+
+    def test_a_broken_store_during_a_post_gives_a_fixed_503(self) -> None:
+        self.customer_says("Giờ mở cửa?")
+        draft_id = self.draft()
+
+        def broken(*args: object, **kwargs: object) -> object:
+            raise RuntimeError("disk full: secret detail")
+
+        self.advisor.approve_and_enqueue = broken  # type: ignore[method-assign]
+        body = {"revision": 1, "recipient": RECIPIENT, "content": "Mở cửa 08:00–17:00."}
+        status, result, _ = self.call("POST", f"/api/drafts/{draft_id}/approve", body)
+        self.assertEqual((503, "unavailable"), (status, result["error"]))
+        self.assertNotIn("secret", json.dumps(result))
 
     def test_the_server_only_binds_to_loopback(self) -> None:
         # S104: 0.0.0.0 là đầu vào xấu mà test chứng minh bị từ chối, không phải địa chỉ để bind.
