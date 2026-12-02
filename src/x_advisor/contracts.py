@@ -146,11 +146,16 @@ def decide_policy(proposal: ReplyProposal) -> PolicyDecision:
 
 @dataclass(frozen=True, slots=True)
 class Capabilities:
-    """What a deployment can do, reported by its adapter."""
+    """What a deployment can do, reported by its adapter.
+
+    ``cost_per_call_minor`` is the worst-case cost of one call in the budget's smallest unit; an
+    adapter that cannot tell reports a conservative figure rather than ``0``.
+    """
 
     deployment_id: str
     input_modalities: frozenset[str]
     structured_output: bool = False
+    cost_per_call_minor: int = 0
 
     def __post_init__(self) -> None:
         require_identifier(self.deployment_id, "deployment_id")
@@ -158,6 +163,27 @@ class Capabilities:
             raise ValueError("input_modalities must not be empty")
         if type(self.structured_output) is not bool:
             raise ValueError("structured_output must be a boolean")
+        if type(self.cost_per_call_minor) is not int or self.cost_per_call_minor < 0:
+            raise ValueError("cost_per_call_minor must be a nonnegative integer")
+
+
+class ModelErrorKind(str, Enum):
+    """The standard failures an adapter reports, whatever its vendor calls them."""
+
+    QUOTA = "quota"
+    TIMEOUT = "timeout"
+    UNAVAILABLE = "unavailable"
+    MALFORMED = "malformed"
+    REFUSAL = "refusal"
+    CANCELLED = "cancelled"
+
+
+class ModelCallError(Exception):
+    """A model call failed in one of the standard ways; the message must not contain secrets."""
+
+    def __init__(self, kind: ModelErrorKind, message: str = "") -> None:
+        self.kind = ModelErrorKind(kind)
+        super().__init__(f"{self.kind.value}: {message}" if message else self.kind.value)
 
 
 @dataclass(frozen=True, slots=True)
