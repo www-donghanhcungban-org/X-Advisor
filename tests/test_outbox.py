@@ -4,6 +4,7 @@ ROADMAP P0 11 and P0 12. The same contract runs against both stores.
 """
 
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 
@@ -20,7 +21,7 @@ from x_advisor import (
     SendReceipt,
     SqliteStore,
 )
-from x_advisor.domain import OutboundMessage
+from x_advisor.domain import Draft, OutboundMessage, Sender
 from x_advisor.outbox import DispatchResult, OutboxEntry, OutboxState
 
 LEASE = 1_000
@@ -73,10 +74,24 @@ class OutboxContract:
         )
         return entry
 
-    def dispatch(
-        self, owner: str = "w1", now: int = 0, sender: RecordingSender | None = None
-    ) -> DispatchResult:
+    def dispatch(self, owner: str = "w1", now: int = 0, sender: Sender | None = None) -> DispatchResult:
         return self.advisor.dispatch_next(sender or self.sender, owner=owner, now_ms=now, lease_ms=LEASE)
+
+    def shadow(self, name: str, replacement: object) -> None:
+        """Replace a store method on this instance for one test; the original returns afterwards."""
+        setattr(self.store, name, replacement)
+        self.addCleanup(lambda: self.store.__dict__.pop(name, None))
+
+    def first_read_returns(self, snapshot: Draft) -> None:
+        """Make the worker's first read of a draft return an older view, as if a change landed after it."""
+        original = self.store.get_draft
+        calls = {"count": 0}
+
+        def get_draft(draft_id: str) -> Draft | None:
+            calls["count"] += 1
+            return snapshot if calls["count"] == 1 else original(draft_id)
+
+        self.shadow("get_draft", get_draft)
 
     # --- store level -------------------------------------------------------------------------
 
@@ -242,6 +257,143 @@ class OutboxContract:
         if isinstance(self.store, SqliteStore):  # the in-memory store has no rollback by design
             self.assertIs(DraftState.DRAFT, self.advisor.get_draft(draft_id).state)
 
+    # --- races between the read and the send -------------------------------------------------
+
+    def test_send_refuses_a_revision_other_than_the_one_expected(self) -> None:
+        draft_id = self.draft("Bản đầu")
+        self.approve(draft_id)
+        self.advisor.revise_draft(draft_id, "Bản sửa", expected_revision=1, expected_recipient=KEY)
+        self.approve(draft_id)
+        with self.assertRaisesRegex(PolicyViolation, "stale_draft_revision"):
+            self.advisor.send(draft_id, self.sender, expected_recipient=KEY, expected_revision=1)
+        self.assertEqual([], self.sender.messages)
+
+    def test_an_entry_read_as_current_but_already_superseded_never_sends_the_newer_text(self) -> None:
+        draft_id = self.draft("Bản đầu")
+        old = self.approve(draft_id)
+        stale_view = self.advisor.get_draft(draft_id)
+        self.advisor.revise_draft(draft_id, "Bản sửa", expected_revision=1, expected_recipient=KEY)
+        self.approve(draft_id)
+        self.first_read_returns(stale_view)
+        result = self.dispatch()
+        self.assertEqual("cancelled", result.outcome)
+        self.assertEqual("superseded", need(self.store.get_outbox(old.outbox_id)).note)
+        self.assertEqual([], self.sender.messages)
+
+    def test_the_entry_records_what_is_true_when_the_draft_was_sent_after_the_read(self) -> None:
+        draft_id = self.draft()
+        entry = self.approve(draft_id)
+        stale_view = self.advisor.get_draft(draft_id)
+        self.advisor.send(draft_id, self.sender, expected_recipient=KEY)  # sent outside the outbox
+        self.first_read_returns(stale_view)
+        second = RecordingSender()
+        self.assertEqual("sent", self.dispatch(sender=second).outcome)
+        self.assertEqual("already_sent", need(self.store.get_outbox(entry.outbox_id)).note)
+        self.assertEqual([], second.messages)
+        self.assertEqual(1, len(self.sender.messages))
+
+    def test_pausing_between_the_check_and_the_send_sends_nothing_and_keeps_the_lease(self) -> None:
+        entry = self.approve(self.draft())
+        calls = {"count": 0}
+
+        def flips_on_after_the_first_check() -> bool:
+            calls["count"] += 1
+            return calls["count"] > 1
+
+        self.shadow("kill_switch", flips_on_after_the_first_check)
+        result = self.dispatch()
+        self.assertEqual("paused", result.outcome)
+        self.assertEqual([], self.sender.messages)
+        self.assertIs(OutboxState.LEASED, need(self.store.get_outbox(entry.outbox_id)).state)
+
+    def test_an_operator_resolving_the_draft_during_the_send_holds_the_entry(self) -> None:
+        draft_id = self.draft()
+        entry = self.approve(draft_id)
+        advisor = self.advisor
+
+        class ResolvingSender:
+            def send(self, message: OutboundMessage) -> SendReceipt:
+                advisor.resolve_delivery(
+                    draft_id,
+                    outcome=DeliveryOutcome.NOT_SENT,
+                    operator_id="operator-a",
+                    evidence="nhân viên kiểm kênh thấy chưa gửi",
+                    expected_recipient=KEY,
+                )
+                return SendReceipt("late-receipt")
+
+        result = self.dispatch(sender=ResolvingSender())
+        self.assertEqual("held", result.outcome)
+        self.assertEqual("delivery_resolved_during_send", need(self.store.get_outbox(entry.outbox_id)).note)
+        self.assertTrue(self.store.has_unresolved_delivery(KEY))
+
+    # --- held entries ------------------------------------------------------------------------
+
+    def hold_with_unknown_delivery(self) -> tuple[str, OutboxEntry]:
+        draft_id = self.draft()
+        entry = self.approve(draft_id)
+        self.dispatch(sender=RecordingSender(DeliveryUncertainError("lost")))
+        return draft_id, entry
+
+    def test_a_held_entry_is_closed_with_the_truth_once_the_operator_resolves_the_draft(self) -> None:
+        draft_id, entry = self.hold_with_unknown_delivery()
+        self.assertEqual((), self.advisor.reconcile_outbox())  # still unknown: left alone
+        self.advisor.resolve_delivery(
+            draft_id,
+            outcome=DeliveryOutcome.SENT,
+            operator_id="operator-a",
+            evidence="kênh xác nhận đã gửi",
+            expected_recipient=KEY,
+            provider_message_id="P-1",
+        )
+        closed = self.advisor.reconcile_outbox()
+        self.assertEqual([entry.outbox_id], [item.outbox_id for item in closed])
+        stored = need(self.store.get_outbox(entry.outbox_id))
+        self.assertIs(OutboxState.SENT, stored.state)
+        self.assertTrue((stored.note or "").startswith("reconciled_"))
+        self.assertEqual((), self.advisor.reconcile_outbox())
+
+    def test_a_held_entry_for_a_draft_confirmed_not_sent_becomes_failed(self) -> None:
+        draft_id, entry = self.hold_with_unknown_delivery()
+        self.advisor.resolve_delivery(
+            draft_id,
+            outcome=DeliveryOutcome.NOT_SENT,
+            operator_id="operator-a",
+            evidence="kênh xác nhận chưa gửi",
+            expected_recipient=KEY,
+        )
+        self.advisor.reconcile_outbox()
+        stored = need(self.store.get_outbox(entry.outbox_id))
+        self.assertEqual((OutboxState.FAILED, "confirmed_not_sent"), (stored.state, stored.note))
+
+    def test_an_entry_held_for_leasing_too_often_can_be_requeued_but_never_one_held_for_a_send(self) -> None:
+        draft_id = self.draft()
+        entry = self.approve(draft_id)
+        now = 0
+        for _ in range(3):  # two leases that expire, then the third finds the limit and holds it
+            self.store.lease_outbox("w", now, LEASE, 2)
+            now += LEASE
+        self.assertEqual("max_attempts_exceeded", need(self.store.get_outbox(entry.outbox_id)).note)
+        requeued = self.advisor.requeue_held_outbox(entry.outbox_id, "operator-a")
+        self.assertEqual((OutboxState.QUEUED, 0), (requeued.state, requeued.attempts))
+        self.assertEqual("sent", self.dispatch(now=now).outcome)
+        with self.assertRaisesRegex(PolicyViolation, "not_requeueable"):
+            self.advisor.requeue_held_outbox(entry.outbox_id, "operator-a")  # no longer held
+
+        _, unknown = self.hold_with_unknown_delivery()
+        with self.assertRaisesRegex(PolicyViolation, "not_requeueable"):
+            self.advisor.requeue_held_outbox(unknown.outbox_id, "operator-a")
+        with self.assertRaisesRegex(PolicyViolation, "not_requeueable"):
+            self.advisor.requeue_held_outbox(9999, "operator-a")
+
+    def test_releasing_a_held_entry_only_accepts_closing_or_requeueing(self) -> None:
+        _, entry = self.hold_with_unknown_delivery()
+        for state in (OutboxState.LEASED, OutboxState.HELD):
+            with self.subTest(state=state), self.assertRaises(ValueError):
+                self.store.release_held_outbox(entry.outbox_id, state, "x")
+        self.assertTrue(self.store.release_held_outbox(entry.outbox_id, OutboxState.CANCELLED, "operator"))
+        self.assertFalse(self.store.release_held_outbox(entry.outbox_id, OutboxState.CANCELLED, "again"))
+
     # --- restore -----------------------------------------------------------------------------
 
     def test_after_a_restore_sending_stays_off_until_deliveries_are_reconciled(self) -> None:
@@ -319,20 +471,49 @@ class SqliteRestartTests(unittest.TestCase):
             self.assertEqual([], sender.messages)
             self.assertIs(DraftState.SENDING, reopened.get_draft(draft_id).state)
 
-    def test_two_connections_never_lease_the_same_entry(self) -> None:
+    def test_concurrent_workers_on_separate_connections_lease_every_entry_exactly_once(self) -> None:
+        entries, workers = 24, 4
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "race.sqlite3"
-            one, two = SqliteStore(path), SqliteStore(path)
-            self.addCleanup(one.close)
-            self.addCleanup(two.close)
-            advisor = Advisor(one)
+            seed = SqliteStore(path)
+            advisor = Advisor(seed)
             advisor.ingest(InboundEvent(KEY, "m1", "Xin chào"))
-            draft_id = advisor.create_draft(
-                KEY, "Chào", expected_conversation_version=advisor.get_conversation(KEY).version
-            ).draft_id
-            advisor.approve_and_enqueue(draft_id, "operator-a", expected_revision=1, expected_recipient=KEY)
-            winners = [store.lease_outbox(name, 0, LEASE, 5) for store, name in ((one, "a"), (two, "b"))]
-            self.assertEqual(1, len([entry for entry in winners if entry is not None]))
+            version = advisor.get_conversation(KEY).version
+            for number in range(entries):
+                draft_id = advisor.create_draft(
+                    KEY, f"Trả lời {number}", expected_conversation_version=version
+                ).draft_id
+                advisor.approve_and_enqueue(
+                    draft_id, "operator-a", expected_revision=1, expected_recipient=KEY
+                )
+            seed.close()
+
+            start = threading.Barrier(workers)
+            leased: list[list[int]] = [[] for _ in range(workers)]
+            errors: list[BaseException] = []
+
+            def work(index: int) -> None:
+                try:
+                    store = SqliteStore(path)  # a store stays on the thread that created it
+                    try:
+                        start.wait(timeout=10)
+                        while (entry := store.lease_outbox(f"worker-{index}", 0, LEASE, 5)) is not None:
+                            leased[index].append(entry.outbox_id)
+                    finally:
+                        store.close()
+                # BLE001: có chủ ý; lỗi của luồng phụ được gom lại và báo ở luồng chính bên dưới.
+                except BaseException as exc:  # noqa: BLE001
+                    errors.append(exc)
+
+            threads = [threading.Thread(target=work, args=(index,)) for index in range(workers)]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join(timeout=30)
+            self.assertEqual([], errors)
+            every = [outbox_id for chunk in leased for outbox_id in chunk]
+            self.assertEqual(entries, len(every))
+            self.assertEqual(entries, len(set(every)))
 
 
 if __name__ == "__main__":

@@ -539,6 +539,17 @@ class SqliteStore:
         )
         return cursor.rowcount == 1
 
+    def release_held_outbox(self, outbox_id: int, state: OutboxState, note: str) -> bool:
+        if state is OutboxState.LEASED or state is OutboxState.HELD:
+            raise ValueError("a held entry is closed or queued again, not leased or held again")
+        check_error_text(note)
+        cursor = self._conn.execute(
+            "UPDATE outbox SET state = ?, attempts = CASE WHEN ? = 'queued' THEN 0 ELSE attempts END, "
+            "lease_owner = NULL, lease_expires_ms = NULL, note = ? WHERE outbox_id = ? AND state = 'held'",
+            (state.value, state.value, note, outbox_id),
+        )
+        return cursor.rowcount == 1
+
     def unresolved_deliveries(self) -> tuple[Draft, ...]:
         states = ", ".join("?" for _ in UNRESOLVED_STATES)
         rows = self._conn.execute(

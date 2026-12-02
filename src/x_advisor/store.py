@@ -123,6 +123,10 @@ class Store(Protocol):
         """
         ...
 
+    def release_held_outbox(self, outbox_id: int, state: OutboxState, note: str) -> bool:
+        """Close a held entry, or queue it again with attempts reset; False if it is not held."""
+        ...
+
     def unresolved_deliveries(self) -> tuple[Draft, ...]:
         """Drafts in ``UNRESOLVED_STATES`` across all conversations."""
         ...
@@ -336,6 +340,19 @@ class InMemoryStore:
             return False
         self._outbox[entry.outbox_id] = replace(
             entry, state=state, lease_owner=None, lease_expires_ms=None, note=note
+        )
+        return True
+
+    def release_held_outbox(self, outbox_id: int, state: OutboxState, note: str) -> bool:
+        if state is OutboxState.LEASED or state is OutboxState.HELD:
+            raise ValueError("a held entry is closed or queued again, not leased or held again")
+        check_error_text(note)
+        entry = self._outbox.get(outbox_id)
+        if entry is None or entry.state is not OutboxState.HELD:
+            return False
+        attempts = 0 if state is OutboxState.QUEUED else entry.attempts
+        self._outbox[outbox_id] = replace(
+            entry, state=state, attempts=attempts, lease_owner=None, lease_expires_ms=None, note=note
         )
         return True
 
