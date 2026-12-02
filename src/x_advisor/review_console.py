@@ -22,16 +22,11 @@ from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from typing import Any
 
-from .domain import ConversationKey, Draft, DraftState, UnknownDraftError, require_identifier
+from . import webhook as _webhook
+from .domain import ConversationKey, Draft, DraftState, UnknownDraftError, normalize_text, require_identifier
 from .outbox import OutboxState
 from .policy import PolicyViolation
-from .webhook import (
-    LOOPBACK_HOSTS,
-    READ_TIMEOUT_SECONDS,
-    LengthError,
-    QuietHTTPServer,
-    declared_body_length,
-)
+from .webhook import LOOPBACK_HOSTS, LengthError, QuietHTTPServer, declared_body_length
 from .workflow import Advisor
 
 _RECIPIENT_FIELDS = ("tenant_id", "channel", "channel_account_id", "conversation_id", "customer_id")
@@ -86,16 +81,41 @@ def _recipient_dict(key: ConversationKey) -> dict[str, str]:
     return {name: getattr(key, name) for name in _RECIPIENT_FIELDS}
 
 
+@dataclass(frozen=True)
+class Operator:
+    """A person who may review, and the tenants whose drafts they may see and decide.
+
+    The scope is an explicit, nonempty set of tenant IDs; there is no wildcard.
+    """
+
+    operator_id: str
+    tenant_ids: frozenset[str]
+
+    def __post_init__(self) -> None:
+        require_identifier(self.operator_id, "operator_id")
+        if isinstance(self.tenant_ids, (str, bytes)) or not self.tenant_ids:
+            raise ValueError("tenant_ids must be a nonempty collection of tenant IDs")
+        for tenant_id in self.tenant_ids:
+            require_identifier(tenant_id, "tenant_id")
+            if tenant_id == "*":
+                raise ValueError("tenant_ids does not accept wildcard access")
+        object.__setattr__(self, "tenant_ids", frozenset(self.tenant_ids))
+
+
 class ReviewConsole:
-    def __init__(self, advisor: Advisor, *, operators: Mapping[str, str], recent_events: int = 5) -> None:
+    def __init__(
+        self, advisor: Advisor, *, operators: Mapping[str, Operator], recent_events: int = 5
+    ) -> None:
         if type(recent_events) is not int or recent_events < 1:
             raise ValueError("recent_events must be a positive integer")
         entries = []
-        for token, operator_id in operators.items():
-            if not isinstance(token, str) or not token:
-                raise ValueError("operator tokens must be nonempty strings")
-            require_identifier(operator_id, "operator_id")
-            entries.append((token.encode("utf-8"), operator_id))
+        for token, operator in operators.items():
+            if not isinstance(token, str) or not token or not token.isascii():
+                # HTTP header values reach the console decoded as Latin-1, so only ASCII compares reliably.
+                raise ValueError("operator tokens must be nonempty ASCII strings")
+            if not isinstance(operator, Operator):
+                raise ValueError("each operator must be an Operator")
+            entries.append((token.encode("ascii"), operator))
         self._advisor = advisor
         self._operators = entries
         self._recent_events = recent_events
@@ -103,18 +123,23 @@ class ReviewConsole:
     def __repr__(self) -> str:
         return f"ReviewConsole(operators={len(self._operators)})"  # tokens never appear in a repr
 
-    def authenticate(self, token: str | None) -> str:
-        """The operator ID behind a token; raises ``ConsoleAuthError`` for anything else."""
+    def authenticate(self, token: str | None) -> Operator:
+        """The operator behind a token; raises ``ConsoleAuthError`` for anything else."""
         if not isinstance(token, str) or not token:
             raise ConsoleAuthError
-        presented = token.encode("utf-8")
-        found: str | None = None
-        for known, operator_id in self._operators:  # every entry is compared, so a match does not exit early
+        presented = token.encode("utf-8", "surrogatepass")  # a lone surrogate is a mismatch, not an error
+        found: Operator | None = None
+        for known, operator in self._operators:  # every entry is compared, so a match does not exit early
             if hmac.compare_digest(presented, known):
-                found = operator_id
+                found = operator
         if found is None:
             raise ConsoleAuthError
         return found
+
+    @staticmethod
+    def _require_scope(operator: Operator, tenant_id: str) -> None:
+        if tenant_id not in operator.tenant_ids:
+            raise ConsoleError(403, "tenant_not_allowed")
 
     def _view(self, draft: Draft) -> DraftView:
         conversation = self._advisor.get_conversation(draft.key)
@@ -135,17 +160,39 @@ class ReviewConsole:
         )
 
     def pending(self, token: str | None) -> list[DraftView]:
-        """Drafts waiting for a human decision, oldest first."""
-        self.authenticate(token)
-        return [self._view(d) for d in self._advisor.pending_drafts() if d.state is DraftState.DRAFT]
+        """Drafts waiting for a human decision in the operator's tenants, oldest first."""
+        operator = self.authenticate(token)
+        return [
+            self._view(d)
+            for d in self._advisor.pending_drafts()
+            if d.state is DraftState.DRAFT and d.key.tenant_id in operator.tenant_ids
+        ]
 
     def approve(
-        self, token: str | None, draft_id: str, *, revision: int, recipient: ConversationKey
+        self,
+        token: str | None,
+        draft_id: str,
+        *,
+        revision: int,
+        recipient: ConversationKey,
+        content: str,
     ) -> ApprovalResult:
-        operator_id = self.authenticate(token)
+        """Approve what the operator saw: ``content`` must equal the stored text, or nothing is approved.
+
+        This is what stops a page from approving text the operator has edited but not saved, which
+        would send the old text while the screen shows the new one.
+        """
+        operator = self.authenticate(token)
+        self._require_scope(operator, recipient.tenant_id)
+        if not isinstance(content, str):
+            raise ConsoleError(400, "bad_request")
+        stored = self._advisor.pending_drafts(recipient)
+        shown = next((d for d in stored if d.draft_id == draft_id), None)
+        if shown is not None and normalize_text(content) != shown.content:
+            raise ConsoleError(409, "content_mismatch")
         try:
             approved, entry = self._advisor.approve_and_enqueue(
-                draft_id, operator_id, expected_revision=revision, expected_recipient=recipient
+                draft_id, operator.operator_id, expected_revision=revision, expected_recipient=recipient
             )
         except UnknownDraftError:
             raise ConsoleError(404, "unknown_draft") from None
@@ -158,7 +205,8 @@ class ReviewConsole:
     def revise(
         self, token: str | None, draft_id: str, content: str, *, revision: int, recipient: ConversationKey
     ) -> DraftView:
-        self.authenticate(token)
+        operator = self.authenticate(token)
+        self._require_scope(operator, recipient.tenant_id)
         try:
             revised = self._advisor.revise_draft(
                 draft_id, content, expected_revision=revision, expected_recipient=recipient
@@ -206,10 +254,11 @@ function render(drafts) {{
     line(box, "Căn cứ", d.sources.join(", ") || "(không có)");
     line(box, "Mô hình", d.model_id + " · tri thức " + d.knowledge_revision);
     const text = document.createElement("textarea"); text.value = d.content; box.appendChild(text);
+    const buttons = {{}};
+    const sync = () => {{ buttons.approve.disabled = text.value !== d.content; }};
     const send = (kind) => async () => {{
       try {{
-        const body = {{revision: d.revision, recipient: d.recipient}};
-        if (kind === "revise") body.content = text.value;
+        const body = {{revision: d.revision, recipient: d.recipient, content: text.value}};
         await call("POST", "/api/drafts/" + encodeURIComponent(d.draft_id) + "/" + kind, body);
         $("status").textContent = kind === "approve" ? "Đã duyệt" : "Đã sửa";
         load();
@@ -217,8 +266,9 @@ function render(drafts) {{
     }};
     for (const [kind, label] of [["approve", "Duyệt và gửi"], ["revise", "Lưu bản sửa"]]) {{
       const b = document.createElement("button");
-      b.textContent = label; b.onclick = send(kind); box.appendChild(b);
+      b.textContent = label; b.onclick = send(kind); buttons[kind] = b; box.appendChild(b);
     }}
+    text.oninput = sync; sync();
     list.appendChild(box);
   }}
 }}
@@ -239,7 +289,7 @@ def make_console_server(console: ReviewConsole, host: str = "127.0.0.1", port: i
     class Handler(BaseHTTPRequestHandler):
         server_version = "x-advisor-console"
         sys_version = ""
-        timeout = READ_TIMEOUT_SECONDS
+        timeout = _webhook.READ_TIMEOUT_SECONDS  # read when the server is built, so one setting serves both
 
         def log_message(self, format: str, *args: Any) -> None:
             return  # nothing from a request is logged
@@ -258,7 +308,8 @@ def make_console_server(console: ReviewConsole, host: str = "127.0.0.1", port: i
             for name, value in (extra or {}).items():
                 self.send_header(name, value)
             self.end_headers()
-            self.wfile.write(body)
+            if self.command != "HEAD":
+                self.wfile.write(body)
 
         def _json(self, status: int, payload: Mapping[str, Any]) -> None:
             self._send(status, json.dumps(payload, ensure_ascii=False).encode("utf-8"), "application/json")
@@ -309,6 +360,9 @@ def make_console_server(console: ReviewConsole, host: str = "127.0.0.1", port: i
                     self._json(404, {"error": "not_found"})
             except ConsoleError as error:
                 self._json(error.status, {"error": error.code})
+            # BLE001: có chủ ý; lỗi lạ trả mã cố định, không lộ nội dung lỗi.
+            except Exception:  # noqa: BLE001
+                self._json(503, {"error": "unavailable"})
 
         def do_POST(self) -> None:
             parts = self.path.strip("/").split("/")
@@ -323,7 +377,12 @@ def make_console_server(console: ReviewConsole, host: str = "127.0.0.1", port: i
                     raise ConsoleError(400, "bad_request")
                 recipient = self._recipient(body.get("recipient"))
                 if parts[3] == "approve":
-                    result = console.approve(token, parts[2], revision=revision, recipient=recipient)
+                    shown = body.get("content")
+                    if not isinstance(shown, str):
+                        raise ConsoleError(400, "bad_request")
+                    result = console.approve(
+                        token, parts[2], revision=revision, recipient=recipient, content=shown
+                    )
                     self._json(
                         200,
                         {
@@ -341,6 +400,9 @@ def make_console_server(console: ReviewConsole, host: str = "127.0.0.1", port: i
                     self._json(200, view.as_dict())
             except ConsoleError as error:
                 self._json(error.status, {"error": error.code})
+            # BLE001: có chủ ý; lỗi lạ (ví dụ kho hỏng) trả mã cố định, không lộ nội dung lỗi.
+            except Exception:  # noqa: BLE001
+                self._json(503, {"error": "unavailable"})
 
         def _not_allowed(self) -> None:
             self._json(405, {"error": "method_not_allowed"})

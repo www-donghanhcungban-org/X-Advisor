@@ -96,7 +96,17 @@ class SqliteStoreTests(unittest.TestCase):
         raw.execute("UPDATE drafts SET provenance_json = ? WHERE draft_id = 'draft-1'", (legacy,))
         raw.commit()
         old = Advisor(self.open()).get_draft("draft-1").provenance
-        self.assertEqual(() if old else None, old.source_refs if old else None)
+        self.assertIsNotNone(old)
+        self.assertEqual((), old.source_refs if old else None)
+
+        # A corrupt value is refused, not turned into a tuple of characters.
+        raw.execute(
+            "UPDATE drafts SET provenance_json = ? WHERE draft_id = 'draft-1'",
+            (legacy[:-1] + ', "source_refs": "faq:1"}',),
+        )
+        raw.commit()
+        with self.assertRaises(ValueError):
+            Advisor(self.open()).get_draft("draft-1")
 
     def test_state_survives_reopen_with_events_in_order_and_full_draft_fidelity(self) -> None:
         advisor = Advisor(self.open(), id_factory=lambda: "draft-1")

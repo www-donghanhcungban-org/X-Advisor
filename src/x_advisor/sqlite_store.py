@@ -148,7 +148,8 @@ def _provenance_from(raw: str | None) -> Provenance | None:
         return None
     data = json.loads(raw)
     # A record written before source_refs existed has no such key; that is "no cited sources".
-    return Provenance(**{**data, "source_refs": tuple(data.get("source_refs", ()))})
+    # Pass the stored value as it is: Provenance checks its type, so a corrupt value is refused.
+    return Provenance(**{**data, "source_refs": data.get("source_refs", [])})
 
 
 def _resolution_json(value: DeliveryResolution | None) -> str | None:

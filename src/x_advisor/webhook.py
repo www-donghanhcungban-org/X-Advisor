@@ -7,10 +7,11 @@ inference is. An event the core cannot represent is acknowledged (so the channel
 it) and counted in ``stats``, never dropped silently. Nothing from a request is written to a log.
 
 ``make_server`` listens on loopback only and handles one request at a time on the calling thread,
-because ``SqliteStore`` must stay on the thread that created it. A client that stalls is cut off after
-``READ_TIMEOUT_SECONDS``, so one idle connection delays the next request by at most that long. Exposing
-the server to a network needs a TLS reverse proxy in front and a real connector; both are outside this
-offline core.
+because ``SqliteStore`` must stay on the thread that created it. A client that sends nothing is cut off
+after ``READ_TIMEOUT_SECONDS``. The timeout applies to each read, not to a whole request, so a client that
+trickles bytes slowly can still hold the server; a reverse proxy that buffers the whole request before
+passing it on removes that, and exposing the server to a network needs one (with TLS) and a real
+connector, both outside this offline core.
 """
 
 from __future__ import annotations
