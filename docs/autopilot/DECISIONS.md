@@ -93,3 +93,10 @@
 - Chọn: Chỉ làm các mô đun MVP kiểm được offline ở mức fixture (12 task, thư viện chuẩn), việc cần khoá hoặc người ghi riêng và defer
 - Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: không tuyên bố mức bằng chứng cao hơn thực có (ROADMAP §Điều kiện đóng issue); mỗi mô đun độc lập, có đường lùi, test được; không đụng tiền, khoá, dữ liệu thật; không chờ người khi còn việc làm được.
 - Đường lùi: Đánh dấu task chưa làm [~] và xoá module tương ứng; mỗi lát là một PR riêng nên hoàn nguyên từng lát
+
+### D-014 · 2026-12-02T04:55:51+00:00 · Ai bảo đảm sender tắt sau khi khôi phục backup: T-206 hay T-209?
+
+- Phương án: (1) T-206 chỉ cung cấp hold_after_restore và confirm_reconciled, người vận hành phải gọi tay · (2) Công cụ restore ở T-209 tự đặt kill switch và reconcile_pending ngay trong tệp đã khôi phục trước khi worker nào mở nó; T-206 giữ các hàm nền
+- Chọn: Công cụ restore ở T-209 tự đặt kill switch và reconcile_pending ngay trong tệp đã khôi phục trước khi worker nào mở nó; T-206 giữ các hàm nền
+- Lý do (tiêu chí chất lượng cuối): Reviewer tái hiện: khôi phục tệp mà quên gọi hold_after_restore thì dispatch gửi lại cho khách (cùng operation_id). An toàn không được phụ thuộc vào việc người nhớ gọi hàm; khi mở một tệp không có gì cho biết nó vừa được khôi phục, nên chốt phải nằm trong thao tác restore.
+- Đường lùi: Đưa tiêu chí restore về T-206 và bắt worker đòi xác nhận ở lần khởi động đầu

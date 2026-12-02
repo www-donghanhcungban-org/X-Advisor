@@ -34,6 +34,8 @@ from .domain import (
     require_text,
     require_version,
 )
+from .jobs import MAX_ATTEMPTS_EXCEEDED
+from .outbox import DispatchResult, OutboxEntry, OutboxState
 from .policy import PolicyViolation, validate_send
 from .store import InMemoryStore, Store, event_identity
 
@@ -212,9 +214,182 @@ class Advisor:
 
     def set_kill_switch(self, enabled: bool) -> None:
         with self._store.transaction():
+            if not enabled and self._store.reconcile_pending():
+                raise PolicyViolation("reconciliation_pending")
             self._store.set_kill_switch(enabled)
             if enabled:
                 self._cancel_pending(None, "kill_switch")
+
+    def hold_after_restore(self) -> None:
+        """Call after restoring a backup: stop all sending and cancel every unsent draft.
+
+        A backup can miss messages sent after it was taken, so nothing queued before the restore may
+        be flushed. Sending stays off until ``confirm_reconciled``.
+        """
+        with self._store.transaction():
+            self.set_kill_switch(True)
+            self._store.set_reconcile_pending(True, "restore")
+
+    def confirm_reconciled(self, operator_id: str, evidence: str) -> None:
+        """Record that the delivery history was checked against the channel after a restore.
+
+        Refused while any delivery is still ``sending`` or ``delivery_unknown``; resolve those first.
+        This does not turn sending back on: use ``set_kill_switch(False)`` afterwards.
+        """
+        require_identifier(operator_id, "operator_id")
+        require_text(evidence, "evidence")
+        evidence = normalize_text(evidence)
+        with self._store.transaction():
+            if self._store.unresolved_deliveries():
+                raise PolicyViolation("unresolved_deliveries_remain")
+            self._store.set_reconcile_pending(False, f"{operator_id}: {evidence}")
+
+    def approve_and_enqueue(
+        self,
+        draft_id: str,
+        approver_id: str,
+        *,
+        expected_revision: int,
+        expected_recipient: ConversationKey,
+    ) -> tuple[Draft, OutboxEntry]:
+        """Approve a draft and queue its send in one transaction, so neither exists without the other."""
+        with self._store.transaction():
+            approved = self.approve(
+                draft_id,
+                approver_id,
+                expected_revision=expected_revision,
+                expected_recipient=expected_recipient,
+            )
+            entry = self._store.enqueue_outbox(approved.draft_id, approved.revision)
+            if entry is None:
+                raise PolicyViolation("already_queued")
+            return approved, entry
+
+    def dispatch_next(
+        self,
+        sender: Sender,
+        *,
+        owner: str,
+        now_ms: int,
+        lease_ms: int = 60_000,
+        max_attempts: int = 5,
+    ) -> DispatchResult:
+        """One worker step: lease the next outbox entry and send it, or explain why not.
+
+        Nothing is leased while the kill switch is on. ``lease_ms`` must be longer than the sender's own
+        timeout, otherwise another worker may take over an entry that is still being sent; the draft's
+        ``sending`` mark still prevents a second send, and the late worker sees ``lease_lost``.
+        """
+        if self._store.kill_switch():
+            return DispatchResult("paused")
+        entry = self._store.lease_outbox(owner, now_ms, lease_ms, max_attempts)
+        if entry is None:
+            return DispatchResult("idle")
+        draft = self._store.get_draft(entry.draft_id)
+        if draft is None:
+            settled = (OutboxState.CANCELLED, "draft_missing")
+        else:
+            settled_without_send = self._settle_without_sending(entry, draft)
+            if settled_without_send is not None:
+                settled = settled_without_send
+            else:
+                try:
+                    sent = self.send(
+                        draft.draft_id,
+                        sender,
+                        expected_recipient=draft.key,
+                        expected_revision=entry.draft_revision,
+                    )
+                except PolicyViolation as exc:
+                    code = str(exc)
+                    if code == "kill_switch_active":
+                        # Paused between the check and the send: leave the lease to expire, nothing was sent.
+                        return DispatchResult("paused", entry, draft)
+                    if code == "delivery_resolved_during_send":
+                        settled = (OutboxState.HELD, code)
+                    else:
+                        # The draft changed after it was read; record what is true now, not the stale read.
+                        fresh = self._store.get_draft(entry.draft_id) or draft
+                        draft = fresh
+                        settled = self._settle_without_sending(entry, fresh) or (OutboxState.CANCELLED, code)
+                else:
+                    draft = sent
+                    settled = {
+                        DraftState.SENT: (OutboxState.SENT, "sent"),
+                        DraftState.FAILED: (OutboxState.FAILED, sent.failure_reason or "failed"),
+                    }.get(sent.state, (OutboxState.HELD, sent.failure_reason or "delivery_unknown"))
+        state, note = settled
+        if not self._store.finish_outbox(entry, state, note):
+            return DispatchResult("lease_lost", entry, draft)
+        return DispatchResult(state.value, self._store.get_outbox(entry.outbox_id), draft)
+
+    def reconcile_outbox(self) -> tuple[OutboxEntry, ...]:
+        """Close held entries whose draft has since reached a final state; return the ones closed.
+
+        An entry is held while a delivery is unknown. Once an operator resolves the draft (or a worker
+        that lost its lease finished the send), the entry should say what really happened. Entries whose
+        draft is still unresolved, or still approved, are left alone.
+        """
+        closed: list[OutboxEntry] = []
+        with self._store.transaction():
+            for entry in self._store.list_outbox(OutboxState.HELD):
+                draft = self._store.get_draft(entry.draft_id)
+                if draft is None:
+                    target: tuple[OutboxState, str] | None = (OutboxState.CANCELLED, "draft_missing")
+                elif draft.state in (DraftState.SENDING, DraftState.DELIVERY_UNKNOWN, DraftState.APPROVED):
+                    target = None
+                else:
+                    target = self._settle_without_sending(entry, draft)
+                if target is None:
+                    continue
+                state, note = target
+                note = f"reconciled_{note}" if state is OutboxState.SENT else note
+                if self._store.release_held_outbox(entry.outbox_id, state, note):
+                    closed.append(replace(entry, state=state, note=note))
+        return tuple(closed)
+
+    def requeue_held_outbox(self, outbox_id: int, operator_id: str) -> OutboxEntry:
+        """Put an entry back in the queue after it was held for leasing too often, never after a send.
+
+        Only an entry held with ``max_attempts_exceeded`` whose draft is still ``approved`` at the same
+        revision qualifies: no send was ever started, so trying again cannot duplicate one. An entry
+        held for an unknown delivery stays held until an operator resolves the draft.
+        """
+        require_identifier(operator_id, "operator_id")
+        with self._store.transaction():
+            entry = self._store.get_outbox(outbox_id)
+            if entry is None or entry.state is not OutboxState.HELD or entry.note != MAX_ATTEMPTS_EXCEEDED:
+                raise PolicyViolation("not_requeueable")
+            draft = self._store.get_draft(entry.draft_id)
+            if (
+                draft is None
+                or draft.revision != entry.draft_revision
+                or draft.state is not DraftState.APPROVED
+            ):
+                raise PolicyViolation("not_requeueable")
+            if not self._store.release_held_outbox(
+                outbox_id, OutboxState.QUEUED, f"requeued_by:{operator_id}"
+            ):
+                raise PolicyViolation("not_requeueable")
+            requeued = self._store.get_outbox(outbox_id)
+            if requeued is None:
+                raise PolicyViolation("not_requeueable")
+            return requeued
+
+    @staticmethod
+    def _settle_without_sending(entry: OutboxEntry, draft: Draft) -> tuple[OutboxState, str] | None:
+        """The final state for an entry whose draft must not be sent, or None when it may be."""
+        if draft.revision != entry.draft_revision:
+            return OutboxState.CANCELLED, "superseded"
+        if draft.state in (DraftState.SENDING, DraftState.DELIVERY_UNKNOWN):
+            return OutboxState.HELD, "unresolved_delivery"
+        if draft.state is DraftState.SENT:
+            return OutboxState.SENT, "already_sent"
+        if draft.state is DraftState.FAILED:
+            return OutboxState.FAILED, draft.failure_reason or "already_failed"
+        if draft.state is not DraftState.APPROVED:
+            return OutboxState.CANCELLED, f"not_approved:{draft.failure_reason or draft.state.value}"
+        return None
 
     def send(
         self,
@@ -222,11 +397,14 @@ class Advisor:
         sender: Sender,
         *,
         expected_recipient: ConversationKey,
+        expected_revision: int | None = None,
     ) -> Draft:
         """Attempt dispatch once. Unknown outcomes hold this conversation.
 
         Starting a send cancels every other unsent draft of the same conversation
         (``superseded_by_send``), so two drafts cannot both reach the customer.
+        A caller that approved one specific revision passes ``expected_revision``; a draft
+        that has moved on is refused with ``stale_draft_revision`` instead of sending newer text.
 
         The draft is marked ``sending`` in its own transaction before the sender
         is called, and the sender runs outside any transaction so a slow channel
@@ -244,6 +422,8 @@ class Advisor:
         """
         with self._store.transaction():
             draft = self.get_draft(draft_id)
+            if expected_revision is not None and draft.revision != expected_revision:
+                raise PolicyViolation("stale_draft_revision")
             self._validate(draft, expected_recipient=expected_recipient)
             sending = replace(draft, state=DraftState.SENDING)
             self._store.put_draft(sending)

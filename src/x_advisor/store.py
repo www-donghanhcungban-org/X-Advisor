@@ -21,6 +21,7 @@ from .jobs import (
     check_error_text,
     check_lease_arguments,
 )
+from .outbox import FINAL_OUTBOX_STATES, OutboxEntry, OutboxState
 
 EventIdentity = tuple[str, str, str, str, str]
 
@@ -97,6 +98,45 @@ class Store(Protocol):
         """Release a leased job back to the queue with an error; False when the lease was lost."""
         ...
 
+    def enqueue_outbox(self, draft_id: str, draft_revision: int) -> OutboxEntry | None:
+        """Queue a send for one draft revision; None if that revision already has an entry.
+
+        Raises ``ValueError`` for a draft that does not exist.
+        """
+        ...
+
+    def get_outbox(self, outbox_id: int) -> OutboxEntry | None: ...
+
+    def list_outbox(self, state: OutboxState) -> tuple[OutboxEntry, ...]:
+        """Entries in one state, oldest first."""
+        ...
+
+    def lease_outbox(self, owner: str, now_ms: int, lease_ms: int, max_attempts: int) -> OutboxEntry | None:
+        """Lease the oldest queued entry, or one whose lease expired. An entry already leased
+        ``max_attempts`` times is held (``max_attempts_exceeded``) instead of leased again."""
+        ...
+
+    def finish_outbox(self, entry: OutboxEntry, state: OutboxState, note: str) -> bool:
+        """Move a leased entry to a final state; False when the lease was lost.
+
+        ``state`` must be one of ``FINAL_OUTBOX_STATES``; ``note`` says why.
+        """
+        ...
+
+    def release_held_outbox(self, outbox_id: int, state: OutboxState, note: str) -> bool:
+        """Close a held entry, or queue it again with attempts reset; False if it is not held."""
+        ...
+
+    def unresolved_deliveries(self) -> tuple[Draft, ...]:
+        """Drafts in ``UNRESOLVED_STATES`` across all conversations."""
+        ...
+
+    def reconcile_pending(self) -> bool:
+        """True while a restore is waiting for the delivery history to be reconciled."""
+        ...
+
+    def set_reconcile_pending(self, pending: bool, note: str = "") -> None: ...
+
 
 def _same_lease(current: Job | None, job: Job) -> bool:
     return (
@@ -107,6 +147,15 @@ def _same_lease(current: Job | None, job: Job) -> bool:
     )
 
 
+def _same_outbox_lease(current: OutboxEntry | None, entry: OutboxEntry) -> bool:
+    return (
+        current is not None
+        and current.state is OutboxState.LEASED
+        and current.lease_owner == entry.lease_owner
+        and current.attempts == entry.attempts
+    )
+
+
 class InMemoryStore:
     def __init__(self) -> None:
         self._conversations: dict[ConversationKey, Conversation] = {}
@@ -114,6 +163,9 @@ class InMemoryStore:
         self._drafts: dict[str, Draft] = {}
         self._jobs: dict[int, Job] = {}
         self._job_events: set[EventIdentity] = set()
+        self._outbox: dict[int, OutboxEntry] = {}
+        self._outbox_revisions: set[tuple[str, int]] = set()
+        self._reconcile_pending = False
         self._kill_switch = True
 
     @contextmanager
@@ -235,3 +287,80 @@ class InMemoryStore:
             job, state=JobState.QUEUED, lease_owner=None, lease_expires_ms=None, last_error=error
         )
         return True
+
+    def enqueue_outbox(self, draft_id: str, draft_revision: int) -> OutboxEntry | None:
+        if draft_id not in self._drafts:
+            raise ValueError("unknown draft")
+        if (draft_id, draft_revision) in self._outbox_revisions:
+            return None
+        self._outbox_revisions.add((draft_id, draft_revision))
+        entry = OutboxEntry(len(self._outbox) + 1, draft_id, draft_revision, OutboxState.QUEUED)
+        self._outbox[entry.outbox_id] = entry
+        return entry
+
+    def get_outbox(self, outbox_id: int) -> OutboxEntry | None:
+        return self._outbox.get(outbox_id)
+
+    def list_outbox(self, state: OutboxState) -> tuple[OutboxEntry, ...]:
+        return tuple(entry for _, entry in sorted(self._outbox.items()) if entry.state is state)
+
+    def lease_outbox(self, owner: str, now_ms: int, lease_ms: int, max_attempts: int) -> OutboxEntry | None:
+        check_lease_arguments(owner, now_ms, lease_ms, max_attempts)
+        for _, entry in sorted(self._outbox.items()):
+            due = entry.state is OutboxState.QUEUED or (
+                entry.state is OutboxState.LEASED and (entry.lease_expires_ms or 0) <= now_ms
+            )
+            if not due:
+                continue
+            if entry.attempts >= max_attempts:
+                self._outbox[entry.outbox_id] = replace(
+                    entry,
+                    state=OutboxState.HELD,
+                    lease_owner=None,
+                    lease_expires_ms=None,
+                    note=MAX_ATTEMPTS_EXCEEDED,
+                )
+                continue
+            leased = replace(
+                entry,
+                state=OutboxState.LEASED,
+                attempts=entry.attempts + 1,
+                lease_owner=owner,
+                lease_expires_ms=now_ms + lease_ms,
+            )
+            self._outbox[entry.outbox_id] = leased
+            return leased
+        return None
+
+    def finish_outbox(self, entry: OutboxEntry, state: OutboxState, note: str) -> bool:
+        if state not in FINAL_OUTBOX_STATES:
+            raise ValueError("an outbox entry finishes in sent, failed, held or cancelled")
+        check_error_text(note)
+        if not _same_outbox_lease(self._outbox.get(entry.outbox_id), entry):
+            return False
+        self._outbox[entry.outbox_id] = replace(
+            entry, state=state, lease_owner=None, lease_expires_ms=None, note=note
+        )
+        return True
+
+    def release_held_outbox(self, outbox_id: int, state: OutboxState, note: str) -> bool:
+        if state is OutboxState.LEASED or state is OutboxState.HELD:
+            raise ValueError("a held entry is closed or queued again, not leased or held again")
+        check_error_text(note)
+        entry = self._outbox.get(outbox_id)
+        if entry is None or entry.state is not OutboxState.HELD:
+            return False
+        attempts = 0 if state is OutboxState.QUEUED else entry.attempts
+        self._outbox[outbox_id] = replace(
+            entry, state=state, attempts=attempts, lease_owner=None, lease_expires_ms=None, note=note
+        )
+        return True
+
+    def unresolved_deliveries(self) -> tuple[Draft, ...]:
+        return tuple(draft for draft in self._drafts.values() if draft.state in UNRESOLVED_STATES)
+
+    def reconcile_pending(self) -> bool:
+        return self._reconcile_pending
+
+    def set_reconcile_pending(self, pending: bool, note: str = "") -> None:
+        self._reconcile_pending = pending

@@ -34,6 +34,7 @@ from .domain import (
 from .jobs import Job, JobState
 from .knowledge import EntryKind, KnowledgeBase, KnowledgeEntry, KnowledgeError
 from .migrations import MigrationError, SchemaTooNewError
+from .outbox import DispatchResult, OutboxEntry, OutboxState
 from .policy import PolicyViolation
 from .router import (
     AllDeploymentsFailedError,
@@ -84,7 +85,10 @@ __all__ = [
     "EventConflictError",
     "InboundEvent",
     "InMemoryAdvisor",
+    "DispatchResult",
     "EntryKind",
+    "OutboxEntry",
+    "OutboxState",
     "HandoffTopics",
     "Validator",
     "Verdict",

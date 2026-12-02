@@ -6,9 +6,10 @@ file. ``transaction`` uses ``BEGIN IMMEDIATE`` so writers serialize and a failur
 rolls back every write in the block. Durability is ``synchronous=FULL`` so a
 ``sending`` mark is on disk before the sender is called.
 
-This is a persistence layer for the reference workflow, not a production outbox:
-there is no worker lease, retry scheduler, encryption at rest, retention job or
-backup procedure here.
+This is a persistence layer for the reference workflow, not a production outbox.
+Job and outbox leases exist and are fenced, but they are only exercised on one
+machine and there is no retry scheduler, encryption at rest, retention job or
+tested backup procedure here.
 """
 
 from __future__ import annotations
@@ -35,6 +36,7 @@ from .domain import (
 )
 from .jobs import MAX_ATTEMPTS_EXCEEDED, Job, JobState, check_error_text, check_lease_arguments
 from .migrations import LATEST_VERSION, MigrationError, SchemaTooNewError, migrate
+from .outbox import FINAL_OUTBOX_STATES, OutboxEntry, OutboxState
 from .store import PENDING_STATES, UNRESOLVED_STATES, EventIdentity
 
 MIN_SQLITE = (3, 37, 0)  # STRICT tables
@@ -46,6 +48,22 @@ _DRAFT_COLUMNS = (
     f"draft_id, {_KEY_COLUMNS}, content, conversation_version, revision, state, approval_json, "
     "provider_message_id, failure_reason, provenance_json, resolution_json"
 )
+
+
+_OUTBOX_COLUMNS = "outbox_id, draft_id, draft_revision, state, attempts, lease_owner, lease_expires_ms, note"
+
+
+def _outbox_from(row: tuple[Any, ...]) -> OutboxEntry:
+    return OutboxEntry(
+        outbox_id=row[0],
+        draft_id=row[1],
+        draft_revision=row[2],
+        state=OutboxState(row[3]),
+        attempts=row[4],
+        lease_owner=row[5],
+        lease_expires_ms=row[6],
+        note=row[7],
+    )
 
 
 _KEY_COLUMN_LIST = tuple(_KEY_COLUMNS.split(", "))
@@ -185,7 +203,11 @@ def _refuse_foreign_database(conn: sqlite3.Connection) -> None:
         raise SchemaTooNewError(f"database schema {version} is newer than supported {LATEST_VERSION}")
     if version < 0:
         raise MigrationError("database has a negative schema version; it is not an X-Advisor database")
-    expected = _EXPECTED_TABLES | ({"jobs"} if version >= 2 else frozenset())
+    expected = (
+        _EXPECTED_TABLES
+        | ({"jobs"} if version >= 2 else frozenset())
+        | ({"outbox"} if version >= 3 else frozenset())
+    )
     if version >= 1 and not names >= expected:
         raise MigrationError("database claims a schema version but lacks the X-Advisor tables")
 
@@ -447,6 +469,113 @@ class SqliteStore:
             (error, job.job_id, job.lease_owner, job.attempts),
         )
         return cursor.rowcount == 1
+
+    def enqueue_outbox(self, draft_id: str, draft_revision: int) -> OutboxEntry | None:
+        try:
+            cursor = self._conn.execute(
+                "INSERT INTO outbox (draft_id, draft_revision, state) VALUES (?, ?, 'queued') "
+                "ON CONFLICT (draft_id, draft_revision) DO NOTHING",
+                (draft_id, draft_revision),
+            )
+        except sqlite3.IntegrityError as exc:
+            if "FOREIGN KEY" in str(exc):
+                raise ValueError("unknown draft") from None
+            raise
+        if cursor.rowcount == 0:
+            return None
+        return self.get_outbox(int(cursor.lastrowid or 0))
+
+    def get_outbox(self, outbox_id: int) -> OutboxEntry | None:
+        row = self._conn.execute(
+            # S608: chỉ nối hằng của module và dấu ?; mọi giá trị đi qua tham số SQL.
+            f"SELECT {_OUTBOX_COLUMNS} FROM outbox WHERE outbox_id = ?",  # noqa: S608
+            (outbox_id,),
+        ).fetchone()
+        return None if row is None else _outbox_from(row)
+
+    def list_outbox(self, state: OutboxState) -> tuple[OutboxEntry, ...]:
+        rows = self._conn.execute(
+            # S608: chỉ nối hằng của module và dấu ?; mọi giá trị đi qua tham số SQL.
+            f"SELECT {_OUTBOX_COLUMNS} FROM outbox WHERE state = ? ORDER BY outbox_id",  # noqa: S608
+            (state.value,),
+        ).fetchall()
+        return tuple(_outbox_from(row) for row in rows)
+
+    def lease_outbox(self, owner: str, now_ms: int, lease_ms: int, max_attempts: int) -> OutboxEntry | None:
+        check_lease_arguments(owner, now_ms, lease_ms, max_attempts)
+        with self.transaction():  # BEGIN IMMEDIATE: a second connection waits instead of racing
+            while True:
+                row = self._conn.execute(
+                    # S608: chỉ nối hằng của module và dấu ?; mọi giá trị đi qua tham số SQL.
+                    f"SELECT {_OUTBOX_COLUMNS} FROM outbox WHERE state = 'queued' "  # noqa: S608
+                    "OR (state = 'leased' AND lease_expires_ms <= ?) ORDER BY outbox_id LIMIT 1",
+                    (now_ms,),
+                ).fetchone()
+                if row is None:
+                    return None
+                entry = _outbox_from(row)
+                if entry.attempts >= max_attempts:
+                    self._conn.execute(
+                        "UPDATE outbox SET state = 'held', lease_owner = NULL, lease_expires_ms = NULL, "
+                        "note = ? WHERE outbox_id = ?",
+                        (MAX_ATTEMPTS_EXCEEDED, entry.outbox_id),
+                    )
+                    continue
+                self._conn.execute(
+                    "UPDATE outbox SET state = 'leased', attempts = attempts + 1, lease_owner = ?, "
+                    "lease_expires_ms = ? WHERE outbox_id = ?",
+                    (owner, now_ms + lease_ms, entry.outbox_id),
+                )
+                return self.get_outbox(entry.outbox_id)
+
+    def finish_outbox(self, entry: OutboxEntry, state: OutboxState, note: str) -> bool:
+        if state not in FINAL_OUTBOX_STATES:
+            raise ValueError("an outbox entry finishes in sent, failed, held or cancelled")
+        check_error_text(note)
+        cursor = self._conn.execute(
+            "UPDATE outbox SET state = ?, lease_owner = NULL, lease_expires_ms = NULL, note = ? "
+            "WHERE outbox_id = ? AND state = 'leased' AND lease_owner = ? AND attempts = ?",
+            (state.value, note, entry.outbox_id, entry.lease_owner, entry.attempts),
+        )
+        return cursor.rowcount == 1
+
+    def release_held_outbox(self, outbox_id: int, state: OutboxState, note: str) -> bool:
+        if state is OutboxState.LEASED or state is OutboxState.HELD:
+            raise ValueError("a held entry is closed or queued again, not leased or held again")
+        check_error_text(note)
+        cursor = self._conn.execute(
+            "UPDATE outbox SET state = ?, attempts = CASE WHEN ? = 'queued' THEN 0 ELSE attempts END, "
+            "lease_owner = NULL, lease_expires_ms = NULL, note = ? WHERE outbox_id = ? AND state = 'held'",
+            (state.value, state.value, note, outbox_id),
+        )
+        return cursor.rowcount == 1
+
+    def unresolved_deliveries(self) -> tuple[Draft, ...]:
+        states = ", ".join("?" for _ in UNRESOLVED_STATES)
+        rows = self._conn.execute(
+            # S608: chỉ nối hằng của module và dấu ?; mọi giá trị đi qua tham số SQL.
+            f"SELECT {_DRAFT_COLUMNS} FROM drafts WHERE state IN ({states}) ORDER BY rowid",  # noqa: S608
+            tuple(state.value for state in UNRESOLVED_STATES),
+        ).fetchall()
+        return tuple(_draft_from(row) for row in rows)
+
+    def reconcile_pending(self) -> bool:
+        row = self._conn.execute("SELECT value FROM settings WHERE name = 'reconcile_pending'").fetchone()
+        return row is not None and row[0] == "1"
+
+    def set_reconcile_pending(self, pending: bool, note: str = "") -> None:
+        with self.transaction():
+            self._conn.execute(
+                "INSERT INTO settings (name, value) VALUES ('reconcile_pending', ?) "
+                "ON CONFLICT (name) DO UPDATE SET value = excluded.value",
+                ("1" if pending else "0",),
+            )
+            if note:
+                self._conn.execute(
+                    "INSERT INTO settings (name, value) VALUES ('reconcile_note', ?) "
+                    "ON CONFLICT (name) DO UPDATE SET value = excluded.value",
+                    (note,),
+                )
 
     def tenant_ids(self) -> frozenset[str]:
         """Tenants that have a conversation here; lets tools refuse a database they do not own."""
