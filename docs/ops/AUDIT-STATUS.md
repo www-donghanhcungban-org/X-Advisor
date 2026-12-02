@@ -6,19 +6,19 @@
 
 | # | Mã | Nhóm | Trạng thái | SHA | Ngày | Ghi chú |
 |---|---|---|---|---|---|---|
-| 1 | ARCH | Kiến trúc & ranh giới | đã quét | f6efa73bf3327e2d977fb54f50ace18d77e5f51b | 2026-12-01 | Ranh giới import sạch (đo bằng grep); lint-imports chưa cài |
-| 2 | SEC | Bảo mật | đã quét | f6efa73bf3327e2d977fb54f50ace18d77e5f51b | 2026-12-01 | gitleaks toàn lịch sử sạch; semgrep, osv-scanner, bandit chưa cài (chưa biết) |
-| 3 | CODE | Chất lượng mã | đã quét | f6efa73bf3327e2d977fb54f50ace18d77e5f51b | 2026-12-01 | ruff và mypy xanh trong gate-fast; vulture, jscpd chưa cài |
-| 4 | TEST | Kiểm thử | đã quét | f6efa73bf3327e2d977fb54f50ace18d77e5f51b | 2026-12-01 | Coverage 96% có branch; mutation 4 chốt đều có test đỏ |
-| 5 | PERF | Hiệu năng | rút gọn | f6efa73bf3327e2d977fb54f50ace18d77e5f51b | 2026-12-01 | Chỉ đo thời gian suite (khoảng 1 giây) và demo; không có benchmark, k6 chưa cài |
+| 1 | ARCH | Kiến trúc & ranh giới | đã quét | a47d0d72fe9de992f8ec6f2ae200b4ae890cf99d | 2026-12-01 | Ranh giới import sạch (đo bằng grep); lint-imports chưa cài |
+| 2 | SEC | Bảo mật | đã quét | a47d0d72fe9de992f8ec6f2ae200b4ae890cf99d | 2026-12-01 | gitleaks toàn lịch sử sạch; semgrep, osv-scanner, bandit chưa cài (chưa biết) |
+| 3 | CODE | Chất lượng mã | đã quét | a47d0d72fe9de992f8ec6f2ae200b4ae890cf99d | 2026-12-01 | ruff và mypy xanh trong gate-fast; vulture, jscpd chưa cài |
+| 4 | TEST | Kiểm thử | đã quét | a47d0d72fe9de992f8ec6f2ae200b4ae890cf99d | 2026-12-01 | Coverage 96% có branch; mutation 4 chốt đều có test đỏ |
+| 5 | PERF | Hiệu năng | rút gọn | a47d0d72fe9de992f8ec6f2ae200b4ae890cf99d | 2026-12-01 | Chỉ đo thời gian suite (khoảng 1 giây) và demo; không có benchmark, k6 chưa cài |
 | 6 | A11Y | A11y & UX | N/A | | | Không có UI (không có html, tsx, vue, css, android, ios) |
-| 7 | DEP | Phụ thuộc | đã quét | f6efa73bf3327e2d977fb54f50ace18d77e5f51b | 2026-12-01 | Runtime không có phụ thuộc; công cụ dev xem AUD-DEP-001; pip-audit chưa chạy |
-| 8 | CI | CI/CD | đã quét | f6efa73bf3327e2d977fb54f50ace18d77e5f51b | 2026-12-01 | actionlint, zizmor chưa cài; reviewer đọc tay quyền và ghim SHA |
-| 9 | DOC | Tài liệu | đã quét | f6efa73bf3327e2d977fb54f50ace18d77e5f51b | 2026-12-01 | lychee chưa cài; liên kết ngoài kiểm bằng scheduled.yml |
-| 10 | DATA | Dữ liệu | đã quét | f6efa73bf3327e2d977fb54f50ace18d77e5f51b | 2026-12-01 | `audit plan` đánh N/A vì không có SQL; thực tế có SqliteStore và migrations.py nên quét; ghi nhận lỗi dò của plan |
-| 11 | CFG | Cấu hình & bí mật | đã quét | f6efa73bf3327e2d977fb54f50ace18d77e5f51b | 2026-12-01 | Nạp JSON deployment; fuzz 11 trường không lọt ngoại lệ |
-| 12 | XFEAT | Thống nhất chéo tính năng | đã quét | f6efa73bf3327e2d977fb54f50ace18d77e5f51b | 2026-12-01 | InMemoryStore và SqliteStore lệch ở chuỗi không mã hóa UTF-8 được |
-| 13 | HAR | Harness & quy trình agent | đã quét | f6efa73bf3327e2d977fb54f50ace18d77e5f51b | 2026-12-01 | `doctor` 0 lỗi, 1 cảnh báo sandbox |
+| 7 | DEP | Phụ thuộc | đã quét | a47d0d72fe9de992f8ec6f2ae200b4ae890cf99d | 2026-12-01 | Runtime không có phụ thuộc; công cụ dev xem AUD-DEP-001; pip-audit chưa chạy |
+| 8 | CI | CI/CD | đã quét | a47d0d72fe9de992f8ec6f2ae200b4ae890cf99d | 2026-12-01 | actionlint, zizmor chưa cài; reviewer đọc tay quyền và ghim SHA |
+| 9 | DOC | Tài liệu | đã quét | a47d0d72fe9de992f8ec6f2ae200b4ae890cf99d | 2026-12-01 | lychee chưa cài; liên kết ngoài kiểm bằng scheduled.yml |
+| 10 | DATA | Dữ liệu | đã quét | a47d0d72fe9de992f8ec6f2ae200b4ae890cf99d | 2026-12-01 | `audit plan` đánh N/A vì không có SQL; thực tế có SqliteStore và migrations.py nên quét; ghi nhận lỗi dò của plan |
+| 11 | CFG | Cấu hình & bí mật | đã quét | a47d0d72fe9de992f8ec6f2ae200b4ae890cf99d | 2026-12-01 | Nạp JSON deployment; fuzz 11 trường không lọt ngoại lệ |
+| 12 | XFEAT | Thống nhất chéo tính năng | đã quét | a47d0d72fe9de992f8ec6f2ae200b4ae890cf99d | 2026-12-01 | InMemoryStore và SqliteStore lệch ở chuỗi không mã hóa UTF-8 được |
+| 13 | HAR | Harness & quy trình agent | đã quét | a47d0d72fe9de992f8ec6f2ae200b4ae890cf99d | 2026-12-01 | `doctor` 0 lỗi, 1 cảnh báo sandbox |
 
 ## Phát hiện
 
@@ -67,4 +67,6 @@
 | AUD-DOC-007 | 🟢 | đã sửa | Liên kết so sánh `compare/v0.1.0...v0.2.0` hỏng vì không có tag v0.1.0 | đo được: reviewer audit delta, `git ls-remote --tags origin` chỉ có v0.2.0 | `grep -n "releases/tag/v0.2.0" CHANGELOG.md` | Đổi sang liên kết tag; #32 |
 | AUD-HAR-006 | 🟢 | đã sửa | Chưa có test buộc `VERSION` (D-011, đồng bộ tay) khớp `pyproject.toml`; PR phát hành quên sửa `VERSION` thì không ai biết | đo được: reviewer #39, `release-please-config.json` không có `extra-files` | `PYTHONPATH=src python3 -m unittest tests.test_release_config` | Thêm `test_version_file_matches_pyproject`, CI của PR phát hành đỏ khi lệch; #40 |
 | AUD-DOC-008 | 🟢 | đã sửa | Chú thích trong `test_release_config.py` lặp lại lý do đã bác ở đính chính D-012 (PR do `GITHUB_TOKEN` không có CI) | đo được: reviewer #39, `tests/test_release_config.py:61` | `grep -n "D-012" tests/test_release_config.py` | Bỏ vế sai khỏi chú thích; #40 |
+| AUD-DOC-009 | 🟢 | đã sửa | README mục phát hành thiếu bước sửa tay `VERSION` trong PR phát hành | đo được: reviewer trả nợ #40, README dòng 65 | `grep -n "sửa .VERSION. cho khớp" README.md` | Thêm bước vào README; #41 |
+| AUD-CODE-014 | 🟢 | mở | Regex khẳng định trong `test_workflow_pins_the_action_and_only_runs_on_demand` giòn: đỏ oan khi thêm chú thích sau `workflow_dispatch:`, thêm `inputs:` hoặc bỏ dòng trống trước `permissions:` | đo được: reviewer trả nợ #40, `tests/test_release_config.py:68` | | Tách khối `on:` rồi so tập khoá với `{"workflow_dispatch"}` khi cần sửa workflow |
 | AUD-CI-003 | 🟢 | mở | Check bắt buộc của ruleset không ghim `integration_id`; người có quyền ghi tự đăng status `secrets` được | đo được: reviewer cổng ký, `.github/rulesets/main.json:29` | | Ghim GitHub Actions (15368) |
