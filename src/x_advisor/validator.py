@@ -33,6 +33,18 @@ def _fold(text: str) -> str:
 fold_text = _fold  # the same accent-insensitive folding, under a public name for retrieval
 
 
+def _squash(text: str) -> str:
+    """Folded text with every run of spaces, tabs, hyphens, underscores and punctuation as one space."""
+    return re.sub(r"[\W_]+", " ", _fold(text)).strip()
+
+
+def _phrase_pattern(phrase: str) -> str:
+    """A pattern for a topic phrase that survives spacing and punctuation changes and plural endings."""
+    words = [re.escape(word) for word in _squash(phrase).split()]
+    joined = r"\s".join(words)
+    return rf"(?<!\w){joined}(?:s|es)?(?!\w)"
+
+
 @dataclass(frozen=True)
 class HandoffTopics:
     """Topics that always go to a person, each a list of phrases. ``approved`` records owner sign-off."""
@@ -88,6 +100,27 @@ def extract_amounts_vnd(text: str) -> list[int | None]:
     return [_parse_amount(m["number"], m["unit"]) for m in _AMOUNT.finditer(text)]
 
 
+_SPLIT_UNIT = re.compile(r"(?<![\w.,])\d+\s*(?:k|nghìn|nghin|ngàn|ngan|triệu|trieu|tr)\d+", re.IGNORECASE)
+_HALF = re.compile(r"(?<!\w)rưỡi(?!\w)|(?<!\w)ruoi(?!\w)", re.IGNORECASE)
+_BARE = re.compile(r"(?<![\w.,])\d{1,3}(?:[.,]\d{3})+(?![\w.,]\d)|(?<![\w.,])\d{5,}(?!\w)")
+
+
+def extract_price_like_vnd(text: str) -> list[int | None]:
+    """Every amount a reader could take for a price, including ones with no currency marker.
+
+    Marked amounts come first (``extract_amounts_vnd``). Beyond them: a bare number of 1,000 or more with
+    thousands separators, or a plain run of five or more digits, counts at face value, and a spelling
+    that cannot be read exactly (``1tr5``, ``199k5``, ``rưỡi``) counts as ``None``. A reply that
+    mentions one of these without a cited product price behind it must go to a person."""
+    found = extract_amounts_vnd(text)
+    rest = _AMOUNT.sub(" ", text)
+    found += [None for _ in _SPLIT_UNIT.finditer(rest)]
+    rest = _SPLIT_UNIT.sub(" ", rest)
+    found += [None for _ in _HALF.finditer(rest)]
+    found += [int(re.sub(r"[.,]", "", m.group())) for m in _BARE.finditer(rest)]
+    return found
+
+
 @dataclass(frozen=True, slots=True)
 class Verdict:
     """What the code allows for a proposal, why, and the knowledge entries it rests on."""
@@ -101,9 +134,14 @@ class Validator:
     def __init__(self, knowledge: KnowledgeBase, *, topics: HandoffTopics = DEFAULT_TOPICS) -> None:
         self._knowledge = knowledge
         self._topics = [
-            (name, [re.compile(rf"(?<!\w){re.escape(_fold(phrase))}(?!\w)") for phrase in phrases])
+            (name, [re.compile(_phrase_pattern(phrase)) for phrase in phrases])
             for name, phrases in topics.phrases.items()
         ]
+
+    def matched_topics(self, text: str) -> list[str]:
+        """Mandatory-handoff topics ``text`` touches; spacing, punctuation and accents are ignored."""
+        squashed = _squash(text)
+        return [name for name, patterns in self._topics if any(p.search(squashed) for p in patterns)]
 
     def validate(
         self, tenant_id: str, customer_text: str, proposal: ReplyProposal, *, now_ms: int
@@ -111,11 +149,9 @@ class Validator:
         reasons: list[str] = []
         handoff = False
 
-        folded = _fold(customer_text)
-        for name, patterns in self._topics:
-            if any(pattern.search(folded) for pattern in patterns):
-                reasons.append(f"topic:{name}")
-                handoff = True
+        for name in self.matched_topics(customer_text):
+            reasons.append(f"topic:{name}")
+            handoff = True
 
         cited: list[KnowledgeEntry] = []
         for ref in proposal.source_refs:
@@ -131,7 +167,7 @@ class Validator:
             for entry in cited
             if entry.kind is EntryKind.PRODUCT and entry.currency == "VND" and entry.price_minor is not None
         }
-        for amount in extract_amounts_vnd(proposal.content):
+        for amount in extract_price_like_vnd(proposal.content):
             if amount is None or amount not in backed:
                 reasons.append(
                     "unsupported_price:unparsable" if amount is None else f"unsupported_price:{amount}"

@@ -32,7 +32,11 @@ from .workflow import Advisor
 
 MAX_FIELD_CHARS = 500
 DAY_MS = 86_400_000
-_SECRET_NAME = re.compile(r"secret|token|passw|authorization|api[_-]?key|credential", re.IGNORECASE)
+_SECRET_NAME = re.compile(
+    r"secret|token|passw|pwd|authorization|bearer|api[_-]?key|access[_-]?key|private|credential"
+    r"|cookie|session|signature|(?:^|[_-])key$",
+    re.IGNORECASE,
+)
 
 
 def _whole(value: object, name: str, *, minimum: int = 0) -> int:
@@ -339,12 +343,22 @@ def restore_database(backup: str | Path, target: str | Path, *, replace: bool = 
             Advisor(store).hold_after_restore()
         finally:
             store.close()
-        if tgt.exists():
-            for suffix in ("-wal", "-shm", "-journal"):
-                Path(f"{tgt}{suffix}").unlink(
-                    missing_ok=True
-                )  # a leftover log must not be replayed into the copy
-        os.replace(temporary, tgt)
+        # A leftover log must not be replayed into the copy, but it may hold the only copy of recent
+        # commits: set it aside and put it back if the swap fails, delete it only once the swap is done.
+        aside = [(Path(f"{tgt}{s}"), Path(f"{tgt}{s}.replaced")) for s in ("-wal", "-shm", "-journal")]
+        moved: list[tuple[Path, Path]] = []
+        try:
+            for original, parked in aside:
+                if original.exists():
+                    os.replace(original, parked)
+                    moved.append((original, parked))
+            os.replace(temporary, tgt)
+        except OSError:
+            for original, parked in moved:
+                os.replace(parked, original)
+            raise
+        for _, parked in moved:
+            parked.unlink(missing_ok=True)
         done = True
     except (sqlite3.Error, MigrationError, OSError) as exc:
         raise RestoreError("the restore failed") from exc

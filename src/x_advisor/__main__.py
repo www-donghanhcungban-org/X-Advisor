@@ -65,7 +65,7 @@ def demo_registry() -> DeploymentRegistry:
                 enabled=True,
                 entitlement_status=EntitlementStatus.VERIFIED,
                 allowed_tenants=frozenset({"demo"}),
-                allowed_data_classes=frozenset({DataClass.PUBLIC}),
+                allowed_data_classes=frozenset({DataClass.PUBLIC, DataClass.INTERNAL}),
                 supports_structured_output=True,
                 entitlement_note="Built-in offline test double; no real model or customer traffic.",
             ),

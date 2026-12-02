@@ -85,7 +85,7 @@ def registry() -> DeploymentRegistry:
                 enabled=True,
                 entitlement_status="verified",
                 allowed_tenants={"tenant-a", "tenant-b"},
-                allowed_data_classes={"public"},
+                allowed_data_classes={"public", "internal"},
                 supports_structured_output=True,
             ),
         )
@@ -381,12 +381,61 @@ class DemoTests(unittest.TestCase):
         self.assertEqual("offline-pipeline-demo", json.loads(buffer.getvalue())["mode"])
 
 
-class RequirementsTests(unittest.TestCase):
-    def test_the_pipeline_asks_only_for_public_text_data(self) -> None:
+class RequirementsTests(PipelineCase):
+    def test_customer_text_is_internal_data_by_default(self) -> None:
         self.assertEqual(
-            RequestRequirements("tenant-a", DataClass.PUBLIC, requires_structured_output=True),
-            Pipeline.requirements_for("tenant-a"),
+            RequestRequirements("tenant-a", DataClass.INTERNAL, requires_structured_output=True),
+            self.pipeline.requirements_for("tenant-a"),
         )
+
+    def test_a_deployment_cleared_only_for_public_data_never_sees_customer_text(self) -> None:
+        public_only = DeploymentRegistry(
+            (
+                Deployment(
+                    id="rules",
+                    provider="mock",
+                    model_id="m",
+                    transport="local",
+                    execution_location="local",
+                    enabled=True,
+                    entitlement_status="verified",
+                    allowed_tenants={"tenant-a"},
+                    allowed_data_classes={"public"},
+                    supports_structured_output=True,
+                ),
+            )
+        )
+        pipeline = Pipeline(
+            self.advisor,
+            self.knowledge,
+            Validator(self.knowledge),
+            Router(public_only, {"rules": self.adapter}),
+            registry=public_only,
+        )
+        self.say("Giờ mở cửa?")
+        self.assertEqual("retry", pipeline.process_next(owner="w", now_ms=NOW).outcome)
+        self.assertEqual((), self.advisor.pending_drafts(self.key()))
+
+
+class SplitMessageTests(PipelineCase):
+    def test_a_refund_request_split_from_a_later_question_still_reaches_a_person(self) -> None:
+        self.say("Tôi muốn hoàn tiền đơn hôm qua", message="m1")
+        self.say("Áo thun cotton giá bao nhiêu?", message="m2")
+        self.assertEqual("handoff", self.step().outcome)
+        self.assertEqual("human_owned", self.step().outcome)
+        self.assertEqual((), self.advisor.pending_drafts(self.key()))
+
+
+class FailedCallBudgetTests(PipelineCase):
+    def test_a_failed_call_still_counts_against_the_budget(self) -> None:
+        budget = BudgetTracker({"tenant-a": 150})
+        self.adapter = FailingAdapter(ModelErrorKind.TIMEOUT, cost=100)
+        self.pipeline = self.build_pipeline(budget)
+        self.say("Giờ mở cửa?")
+        self.step()
+        self.assertEqual(50, budget.remaining("tenant-a", NOW))
+        self.step()
+        self.assertEqual(1, self.adapter.calls)  # the second job's cost no longer fits the day's budget
 
 
 if __name__ == "__main__":

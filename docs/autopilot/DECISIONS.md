@@ -100,3 +100,10 @@
 - Chọn: Công cụ restore ở T-209 tự đặt kill switch và reconcile_pending ngay trong tệp đã khôi phục trước khi worker nào mở nó; T-206 giữ các hàm nền
 - Lý do (tiêu chí chất lượng cuối): Reviewer tái hiện: khôi phục tệp mà quên gọi hold_after_restore thì dispatch gửi lại cho khách (cùng operation_id). An toàn không được phụ thuộc vào việc người nhớ gọi hàm; khi mở một tệp không có gì cho biết nó vừa được khôi phục, nên chốt phải nằm trong thao tác restore.
 - Đường lùi: Đưa tiêu chí restore về T-206 và bắt worker đòi xác nhận ở lần khởi động đầu
+
+### D-015 · 2026-12-02T06:11:57+00:00 · Pipeline gắn tin khách là hạng dữ liệu nào khi chọn mô hình?
+
+- Phương án: (1) PUBLIC như cũ · (2) INTERNAL mặc định, cấu hình data_class/local_only theo triển khai
+- Chọn: INTERNAL mặc định, cấu hình data_class/local_only theo triển khai
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: tin khách có thể chứa số điện thoại, địa chỉ; reviewer tái hiện tin đó đi tới deployment chỉ cho phép public. Router vẫn không nới local_only
+- Đường lùi: Truyền data_class=DataClass.PUBLIC khi dựng Pipeline

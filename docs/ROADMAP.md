@@ -71,7 +71,7 @@ Bảng 23 nhóm ở trên giữ tiêu chí gốc. Cột dưới đây ghi điề
 | P0 06 | Đạt: version hội thoại, người giữ quyền, tin mới vô hiệu nháp cũ. | |
 | P0 07 | Một phần: router, ngân sách, từ chối là cuối cùng; mô hình giả. | Adapter API/CLI thật và parser CLI. |
 | P0 08 | Đạt: revision, hiệu lực [từ, đến), tenant, giá số nguyên. | Nhập dữ liệu thật đã duyệt. |
-| P0 09 | Đạt ở mức quy tắc: không nguồn hoặc chủ đề cứng thì chuyển người, giá phải khớp sản phẩm trích dẫn. | Chất lượng trả lời với dữ liệu thật. |
+| P0 09 | Đạt ở mức quy tắc: chủ đề cứng (hoàn tiền, khiếu nại, pháp lý, thanh toán) thì chuyển người, kể cả khi khách tách ý ra hai tin; giá trong câu trả lời phải khớp sản phẩm trích dẫn, giá không kiểm được chính xác thì chuyển người. Không có nguồn thì chỉ tạo nháp hỏi lại và vẫn cần người duyệt, chưa chuyển người. | Chất lượng trả lời với dữ liệu thật. |
 | P0 10 | Đạt trên giao diện cục bộ: duyệt gắn nội dung chính xác, sửa sinh revision mới. | Xác thực người duyệt thật, kiểm thử người dùng. |
 | P0 11 | Đạt: outbox không trùng, kill switch, `delivery_unknown` không gửi lại. | Thử crash trên kênh thật. |
 | P0 12 | Đạt ở mức công cụ: nhật ký không bí mật, truy vết, ngân sách, backup và restore giữ sender tắt. | Diễn tập định kỳ, cảnh báo ra ngoài. |
