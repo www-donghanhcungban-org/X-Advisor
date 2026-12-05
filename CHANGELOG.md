@@ -6,6 +6,7 @@
 
 ### Fixed
 
+* Hàng đợi: worker mất lease không tạo nháp thứ hai (AUD-CODE-051); hết ngân sách có nhãn `budget_exceeded` (AUD-CODE-052); tin hết lượt thử vì mô hình lỗi chuyển người thay vì rơi vào dead-letter (AUD-CODE-053). `Advisor.create_draft` có thêm tham số `only_if_none_pending`.
 * Kiến thức: bản sửa đổi cũ không sống lại khi bản mới hơn hết hạn (AUD-CODE-049); nhận nguồn bỏ từ thường và không chọn mục nào khi hai mục hòa điểm, câu trả lời sẽ hỏi lại khách (AUD-CODE-050).
 * Validator: từ chủ đề chuyển người không còn bị che bằng chữ toàn phần hay ký tự vô hình (AUD-CODE-046); câu trả lời chạm hoàn tiền, pháp lý, thanh toán thì chuyển người (AUD-CODE-047); con số hay từ chỉ số lượng không có trong nguồn đã trích thì chuyển người, không chép chữ số vào lý do (AUD-CODE-048).
 * Tin khách chứa ký tự điều khiển vô hại (ngắt dòng của Word, form feed) không còn bị bỏ mất (AUD-CODE-039); `requeue_held_outbox` cần `expected_recipient` nên không thả được entry của tenant khác (AUD-CODE-040).

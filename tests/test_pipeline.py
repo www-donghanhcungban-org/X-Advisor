@@ -261,6 +261,47 @@ class RetrievalChoiceTests(PipelineCase):
         self.assertEqual(["ship-hn"], [e.entry_id for e in found])
 
 
+class LeaseAndQueueTests(PipelineCase):
+    def test_a_worker_that_lost_its_lease_cannot_add_a_second_draft(self) -> None:
+        self.say("Giờ mở cửa mấy giờ?")
+        takeover: dict[str, Any] = {}
+        real = self.adapter.generate
+
+        def slow(request: GenerationRequest) -> GenerationResult:
+            if not takeover:  # while worker-1 is inside the model, its lease runs out and worker-2 finishes
+                takeover["step"] = self.pipeline.process_next(owner="worker-2", now_ms=NOW + 60_001)
+            return real(request)
+
+        self.adapter.generate = slow  # type: ignore[method-assign]
+        first = self.pipeline.process_next(owner="worker-1", now_ms=NOW)
+        self.assertEqual("drafted", takeover["step"].outcome)
+        self.assertEqual("already_drafted", first.outcome)
+        self.assertEqual(1, len(self.advisor.pending_drafts(self.key())))
+
+    def test_running_out_of_budget_is_labelled_as_such(self) -> None:
+        class Costly(KnowledgeAnswerer):
+            def describe_capabilities(self) -> Capabilities:
+                return Capabilities("rules", frozenset({"text"}), True, 10)
+
+        self.adapter = Costly("rules")
+        self.pipeline = self.build_pipeline(budget=BudgetTracker({"tenant-a": 5}))
+        self.say("Giờ mở cửa mấy giờ?")
+        step = self.step()
+        self.assertEqual(("retry", ("budget_exceeded",)), (step.outcome, step.reasons))
+
+    def test_a_message_that_used_up_its_attempts_goes_to_a_person_not_to_the_dead_letters(self) -> None:
+        self.adapter = FailingAdapter(ModelErrorKind.UNAVAILABLE)
+        self.pipeline = self.build_pipeline()
+        self.say("Giờ mở cửa mấy giờ?")
+        outcomes = [
+            self.pipeline.process_next(owner="w", now_ms=NOW + n * 70_000, max_attempts=2).outcome
+            for n in range(3)
+        ]
+        self.assertEqual(["retry", "handoff", "idle"], outcomes)
+        self.assertTrue(self.advisor.get_conversation(self.key()).human_owned)
+        self.assertEqual((), self.store.list_jobs(JobState.DEAD))
+
+
 class StaleSourceTests(PipelineCase):
     """AUD-CODE-026: a draft that cites a price must not be approved or sent after the price changed."""
 
@@ -418,15 +459,16 @@ class NewMessageTests(PipelineCase):
 
 
 class FailureTests(PipelineCase):
-    def test_a_failing_model_retries_the_job_then_dead_letters_it_without_a_draft(self) -> None:
+    def test_a_failing_model_retries_the_job_then_hands_it_to_a_person_without_a_draft(self) -> None:
         self.adapter = FailingAdapter(ModelErrorKind.QUOTA)
         self.pipeline = self.build_pipeline()
         self.say("Giờ mở cửa?")
         outcomes = [
             self.pipeline.process_next(owner="w", now_ms=NOW, max_attempts=2).outcome for _ in range(3)
         ]
-        self.assertEqual(["retry", "retry", "idle"], outcomes)
-        self.assertEqual(1, len(self.store.list_jobs(JobState.DEAD)))
+        self.assertEqual(["retry", "handoff", "idle"], outcomes)
+        self.assertEqual((), self.store.list_jobs(JobState.DEAD))  # a person has it, it is not abandoned
+        self.assertTrue(self.advisor.get_conversation(self.key()).human_owned)
         self.assertEqual((), self.advisor.pending_drafts(self.key()))
         self.assertTrue(self.log.events("pipeline.retry"))
 
