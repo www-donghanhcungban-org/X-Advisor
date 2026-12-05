@@ -181,6 +181,18 @@ class RevisionRuleTests(unittest.TestCase):
         kb.add(entry(revision=2))
         self.assertEqual(2, len(kb))
 
+    def test_a_superseded_revision_does_not_come_back_when_the_newer_one_expires(self) -> None:
+        kb = KnowledgeBase()
+        kb.add(faq(body="Mở cửa 08:00."))
+        kb.add(faq(revision=2, body="Mở cửa 09:00.", valid_from_ms=100, valid_until_ms=200))
+        self.assertEqual(["faq:hours@1"], [e.ref for e in kb.lookup("tenant-a", 50)])
+        self.assertEqual(["faq:hours@2"], [e.ref for e in kb.lookup("tenant-a", 150)])
+        self.assertEqual(
+            [], list(kb.lookup("tenant-a", 250)), "revision 2 replaced revision 1 and then ended"
+        )
+        self.assertIsNone(kb.resolve("tenant-a", "faq:hours@1", 250))
+        self.assertIsNone(kb.resolve("tenant-a", "faq:hours@2", 250))
+
     def test_the_same_id_in_two_tenants_is_two_independent_histories(self) -> None:
         kb = KnowledgeBase()
         kb.add(entry())

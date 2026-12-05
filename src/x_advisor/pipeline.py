@@ -39,6 +39,19 @@ from .workflow import Advisor
 
 PROMPT_VERSION = "knowledge-lookup-1"
 MIN_OVERLAP = 2  # shared words needed before an entry counts as relevant to a question
+# Closed list of everyday words (folded: no accents, đ as d) that say nothing about which entry fits.
+# "cua" stays out on purpose: folded, "của" (of) and "cửa" (door) are the same word.
+STOP_WORDS = frozenset(
+    {"toi", "ban", "minh", "shop", "cho", "la", "va", "co", "khong", "hoi", "xin", "chao", "a", "oi"}
+    | {"nhe", "nha", "ne", "vay", "the", "nao", "gi", "duoc", "da", "ma", "thi", "cam", "on", "voi", "nay"}
+    | {"the", "is", "a", "an", "of", "to", "and", "or", "do", "you", "i", "me", "my", "your", "it", "in"}
+)
+
+
+def _content_words(text: str) -> set[str]:
+    return set(re.findall(r"\w+", fold_text(text))) - STOP_WORDS
+
+
 _NO_ANSWER = "Mình chưa có thông tin về việc này; nhân viên sẽ hỗ trợ bạn sớm."
 
 
@@ -164,14 +177,21 @@ class Pipeline:
             self._log.record(kind, at_ms=now_ms, **fields)
 
     def _retrieve(self, tenant_id: str, text: str, now_ms: int) -> list[KnowledgeEntry]:
-        """The tenant's applicable entry sharing the most words with the question, if it shares enough."""
-        words = set(re.findall(r"\w+", fold_text(text)))
-        best: tuple[int, KnowledgeEntry] | None = None
+        """The tenant's applicable entry sharing the most meaningful words with the question.
+
+        Everyday words (``STOP_WORDS``) do not count, and when two entries share equally many words
+        none is chosen: the model then has no source and the reply asks the customer which they mean."""
+        words = _content_words(text)
+        scored: list[tuple[int, KnowledgeEntry]] = []
         for entry in self._knowledge.lookup(tenant_id, now_ms):
-            shared = len(words & set(re.findall(r"\w+", fold_text(f"{entry.title} {entry.body}"))))
-            if shared >= MIN_OVERLAP and (best is None or shared > best[0]):
-                best = (shared, entry)
-        return [] if best is None else [best[1]]
+            shared = len(words & _content_words(f"{entry.title} {entry.body}"))
+            if shared >= MIN_OVERLAP:
+                scored.append((shared, entry))
+        if not scored:
+            return []
+        top = max(score for score, _ in scored)
+        leaders = [entry for score, entry in scored if score == top]
+        return leaders if len(leaders) == 1 else []
 
     def assess(self, tenant_id: str, customer_text: str, now_ms: int, *, request_id: str) -> Assessment:
         """Retrieve, route and validate without writing anything (apart from the budget charge)."""
