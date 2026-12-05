@@ -326,6 +326,8 @@ class OutboxContract:
         self.assertEqual("held", result.outcome)
         self.assertEqual("delivery_resolved_during_send", need(self.store.get_outbox(entry.outbox_id)).note)
         self.assertTrue(self.store.has_unresolved_delivery(KEY))
+        # The result shows the draft as it is now, not the snapshot taken before the send (AUD-CODE-045).
+        self.assertEqual(self.store.get_draft(draft_id), result.draft)
 
     # --- held entries ------------------------------------------------------------------------
 
