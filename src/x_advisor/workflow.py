@@ -512,9 +512,9 @@ class Advisor:
         If an operator reconciled the
         draft while the sender ran, the operator's record is kept and
         ``PolicyViolation("delivery_resolved_during_send")`` reports the late result.
-        The one exception is a late success after the operator recorded ``NOT_SENT``:
-        the draft becomes ``delivery_unknown`` with the provider message ID attached,
-        which holds the conversation until the operator reconciles it again.
+        The exception is a late success or a still-unknown outcome after the operator recorded
+        ``NOT_SENT``: the draft becomes ``delivery_unknown`` (with the provider message ID attached
+        for a success), which holds the conversation until the operator reconciles it again.
         """
         with self._store.transaction():
             draft = self.get_draft(draft_id)
@@ -575,20 +575,26 @@ class Advisor:
                 self._store.put_draft(result)
             else:
                 resolved_during_send = True
-                if result.state is DraftState.SENT and current.failure_reason == "confirmed_not_sent":
-                    # The provider accepted a message the operator recorded as not sent. Keep the
-                    # provider's evidence and hold the conversation until the operator reconciles
-                    # again, so a replacement draft cannot reach the customer twice.
+                if current.failure_reason == "confirmed_not_sent" and result.state is not DraftState.FAILED:
+                    # The sender did not agree with the operator's NOT_SENT: the provider accepted the
+                    # message (keep its evidence) or the outcome is still unknown (the operator may have
+                    # decided while the request was in flight). Hold the conversation until the operator
+                    # reconciles again, so a replacement draft cannot reach the customer twice.
+                    reason = (
+                        "late_receipt_after_resolution"
+                        if result.state is DraftState.SENT
+                        else "late_unknown_after_resolution"
+                    )
                     self._store.put_draft(
                         replace(
                             current,
                             state=DraftState.DELIVERY_UNKNOWN,
-                            failure_reason="late_receipt_after_resolution",
-                            provider_message_id=result.provider_message_id,
+                            failure_reason=reason,
+                            provider_message_id=result.provider_message_id or current.provider_message_id,
                         ),
                     )
                     # A replacement approved while this send was still running must not follow it.
-                    self._cancel_pending(current.key, "late_receipt_after_resolution")
+                    self._cancel_pending(current.key, reason)
         # Raised after the transaction closes so the record written above is committed.
         if resolved_during_send:
             raise PolicyViolation("delivery_resolved_during_send")
@@ -608,7 +614,9 @@ class Advisor:
 
         Only an operator with channel evidence should call this, and an
         authenticated UI must establish ``operator_id`` in production. Confirming
-        ``SENT`` requires the provider message ID; ``NOT_SENT`` releases the
+        ``SENT`` requires the provider message ID (kept from a late receipt, which a different typed ID
+        is refused as ``provider_message_id_mismatch``); a repeated reconciliation keeps the earlier
+        ones in ``Draft.earlier_resolutions``. ``NOT_SENT`` releases the
         conversation hold but does not revive the draft, so a new draft is needed.
         ``expected_recipient`` must equal the draft's recipient, as for ``approve``
         and ``send``, so one conversation's operator cannot release another's hold.
@@ -626,14 +634,19 @@ class Advisor:
             if draft.state not in (DraftState.DELIVERY_UNKNOWN, DraftState.SENDING):
                 raise PolicyViolation("delivery_not_unresolved")
             resolution = DeliveryResolution(outcome, operator_id, evidence)
+            earlier = draft.earlier_resolutions + ((draft.resolution,) if draft.resolution else ())
             if outcome is DeliveryOutcome.SENT:
-                receipt = SendReceipt(provider_message_id or "")
+                if draft.provider_message_id and provider_message_id not in (None, draft.provider_message_id):
+                    # The id came from the provider's own late receipt; a typed one must not replace it.
+                    raise PolicyViolation("provider_message_id_mismatch")
+                receipt = SendReceipt(provider_message_id or draft.provider_message_id or "")
                 resolved = replace(
                     draft,
                     state=DraftState.SENT,
                     failure_reason=None,
                     provider_message_id=receipt.provider_message_id,
                     resolution=resolution,
+                    earlier_resolutions=earlier,
                 )
             else:
                 resolved = replace(
@@ -641,6 +654,7 @@ class Advisor:
                     state=DraftState.FAILED,
                     failure_reason="confirmed_not_sent",
                     resolution=resolution,
+                    earlier_resolutions=earlier,
                 )
             self._store.put_draft(resolved)
             return resolved

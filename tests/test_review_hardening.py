@@ -17,10 +17,15 @@ from unittest import mock
 from x_advisor import (
     Advisor,
     ConversationKey,
+    DeliveryOutcome,
+    DeliveryRejectedError,
+    DraftState,
     InboundEvent,
     InMemoryStore,
     OpsLog,
+    PolicyViolation,
     Provenance,
+    SendReceipt,
     SqliteStore,
     backup_database,
     restore_database,
@@ -261,6 +266,132 @@ class RequeueTenantTests(unittest.TestCase):
             OutboxState.QUEUED,
             advisor.requeue_held_outbox(entry.outbox_id, "op-a", expected_recipient=draft.key).state,
         )
+
+
+class LateReceiptTests(unittest.TestCase):
+    """AUD-CODE-008, 009, 011: an operator's reconciliation versus a result that arrives late."""
+
+    def setUp(self) -> None:
+        self.advisor = Advisor(InMemoryStore(), id_factory=lambda: "d1")
+        self.advisor.set_kill_switch(False)
+        self.advisor.ingest(InboundEvent(KEY, "m1", "Giờ mở cửa?"))
+        draft = self.advisor.create_draft(
+            KEY, "Mở cửa 08:00.", expected_conversation_version=self.advisor.get_conversation(KEY).version
+        )
+        self.draft = self.advisor.approve(
+            draft.draft_id, "operator-a", expected_revision=draft.revision, expected_recipient=KEY
+        )
+
+    def not_sent(self) -> None:
+        self.advisor.resolve_delivery(
+            self.draft.draft_id,
+            outcome=DeliveryOutcome.NOT_SENT,
+            operator_id="operator-a",
+            evidence="kênh chưa thấy tin",
+            expected_recipient=KEY,
+        )
+
+    def send_while_operator_resolves(self, outcome: Exception | SendReceipt) -> None:
+        advisor = self.advisor
+        late = self
+
+        class Sender:
+            def send(self, message: object) -> SendReceipt:
+                late.not_sent()
+                if isinstance(outcome, Exception):
+                    raise outcome
+                return outcome
+
+        with self.assertRaisesRegex(PolicyViolation, "delivery_resolved_during_send"):
+            advisor.send(self.draft.draft_id, Sender(), expected_recipient=KEY)  # type: ignore[arg-type]
+
+    def test_an_ambiguous_late_result_after_not_sent_keeps_the_conversation_held(self) -> None:
+        self.send_while_operator_resolves(RuntimeError("socket closed"))
+        final = self.advisor.get_draft(self.draft.draft_id)
+        self.assertIs(DraftState.DELIVERY_UNKNOWN, final.state)
+        self.assertEqual("late_unknown_after_resolution", final.failure_reason)
+        self.assertTrue(self.advisor._store.has_unresolved_delivery(KEY))
+
+    def test_a_late_rejection_after_not_sent_agrees_with_the_operator(self) -> None:
+        self.send_while_operator_resolves(DeliveryRejectedError("no"))
+        final = self.advisor.get_draft(self.draft.draft_id)
+        self.assertIs(DraftState.FAILED, final.state)
+        self.assertFalse(self.advisor._store.has_unresolved_delivery(KEY))
+
+    def test_resolving_again_keeps_the_earlier_resolution(self) -> None:
+        self.send_while_operator_resolves(SendReceipt("REAL-1"))
+        self.advisor.resolve_delivery(
+            self.draft.draft_id,
+            outcome=DeliveryOutcome.SENT,
+            operator_id="operator-b",
+            evidence="id khớp kênh",
+            expected_recipient=KEY,
+        )
+        final = self.advisor.get_draft(self.draft.draft_id)
+        self.assertEqual(
+            ("operator-b", DeliveryOutcome.SENT), (final.resolution.operator_id, final.resolution.outcome)
+        )  # type: ignore[union-attr]
+        self.assertEqual(
+            [("operator-a", DeliveryOutcome.NOT_SENT)],
+            [(r.operator_id, r.outcome) for r in final.earlier_resolutions],
+        )
+
+    def test_a_typed_provider_id_cannot_replace_the_real_one_from_the_late_receipt(self) -> None:
+        self.send_while_operator_resolves(SendReceipt("REAL-1"))
+        with self.assertRaisesRegex(PolicyViolation, "provider_message_id_mismatch"):
+            self.advisor.resolve_delivery(
+                self.draft.draft_id,
+                outcome=DeliveryOutcome.SENT,
+                operator_id="operator-b",
+                evidence="gõ tay",
+                provider_message_id="TYPED-2",
+                expected_recipient=KEY,
+            )
+        self.advisor.resolve_delivery(  # no id typed: the receipt's own id is kept
+            self.draft.draft_id,
+            outcome=DeliveryOutcome.SENT,
+            operator_id="operator-b",
+            evidence="id khớp kênh",
+            expected_recipient=KEY,
+        )
+        self.assertEqual("REAL-1", self.advisor.get_draft(self.draft.draft_id).provider_message_id)
+
+    def test_the_resolution_history_survives_sqlite(self) -> None:
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        store = SqliteStore(Path(directory.name) / "late.sqlite3")
+        self.addCleanup(store.close)
+        advisor = Advisor(store, id_factory=lambda: "d1")
+        advisor.set_kill_switch(False)
+        advisor.ingest(InboundEvent(KEY, "m1", "Giờ mở cửa?"))
+        draft = advisor.create_draft(
+            KEY, "Mở cửa 08:00.", expected_conversation_version=advisor.get_conversation(KEY).version
+        )
+        advisor.approve(draft.draft_id, "operator-a", expected_revision=1, expected_recipient=KEY)
+
+        class Sender:
+            def send(self, message: object) -> SendReceipt:
+                advisor.resolve_delivery(
+                    "d1",
+                    outcome=DeliveryOutcome.NOT_SENT,
+                    operator_id="operator-a",
+                    evidence="chưa thấy",
+                    expected_recipient=KEY,
+                )
+                return SendReceipt("REAL-1")
+
+        with self.assertRaises(PolicyViolation):
+            advisor.send("d1", Sender(), expected_recipient=KEY)  # type: ignore[arg-type]
+        advisor.resolve_delivery(
+            "d1",
+            outcome=DeliveryOutcome.SENT,
+            operator_id="operator-b",
+            evidence="khớp",
+            expected_recipient=KEY,
+        )
+        final = advisor.get_draft("d1")
+        self.assertEqual(["operator-a"], [r.operator_id for r in final.earlier_resolutions])
+        self.assertEqual("operator-b", final.resolution.operator_id)  # type: ignore[union-attr]
 
 
 class StoreParityTests(unittest.TestCase):

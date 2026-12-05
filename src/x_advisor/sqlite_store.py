@@ -159,23 +159,35 @@ def _provenance_from(raw: str | None) -> Provenance | None:
     return Provenance(**{**data, "source_refs": data.get("source_refs", [])})
 
 
-def _resolution_json(value: DeliveryResolution | None) -> str | None:
-    if value is None:
-        return None
-    return json.dumps(
-        {"outcome": value.outcome.value, "operator_id": value.operator_id, "evidence": value.evidence},
-        ensure_ascii=False,
-    )
+def _resolution_dict(value: DeliveryResolution) -> dict[str, str]:
+    return {"outcome": value.outcome.value, "operator_id": value.operator_id, "evidence": value.evidence}
 
 
-def _resolution_from(raw: str | None) -> DeliveryResolution | None:
-    if raw is None:
-        return None
-    data = json.loads(raw)
+def _resolution_of(data: dict[str, Any]) -> DeliveryResolution:
     return DeliveryResolution(DeliveryOutcome(data["outcome"]), data["operator_id"], data["evidence"])
 
 
+def _resolution_json(
+    value: DeliveryResolution | None, earlier: tuple[DeliveryResolution, ...] = ()
+) -> str | None:
+    """The current resolution; earlier ones ride in the same column so no migration is needed."""
+    if value is None:
+        return None
+    data: dict[str, Any] = _resolution_dict(value)
+    if earlier:
+        data["earlier"] = [_resolution_dict(r) for r in earlier]
+    return json.dumps(data, ensure_ascii=False)
+
+
+def _resolution_from(raw: str | None) -> tuple[DeliveryResolution | None, tuple[DeliveryResolution, ...]]:
+    if raw is None:
+        return None, ()
+    data = json.loads(raw)
+    return _resolution_of(data), tuple(_resolution_of(item) for item in data.get("earlier", ()))
+
+
 def _draft_from(row: tuple[Any, ...]) -> Draft:
+    resolution, earlier_resolutions = _resolution_from(row[14])
     return Draft(
         draft_id=row[0],
         key=ConversationKey(*row[1:6]),
@@ -187,7 +199,8 @@ def _draft_from(row: tuple[Any, ...]) -> Draft:
         provider_message_id=row[11],
         failure_reason=row[12],
         provenance=_provenance_from(row[13]),
-        resolution=_resolution_from(row[14]),
+        resolution=resolution,
+        earlier_resolutions=earlier_resolutions,
     )
 
 
@@ -387,7 +400,7 @@ class SqliteStore:
                 draft.provider_message_id,
                 draft.failure_reason,
                 _provenance_json(draft.provenance),
-                _resolution_json(draft.resolution),
+                _resolution_json(draft.resolution, draft.earlier_resolutions),
             ),
         )
 

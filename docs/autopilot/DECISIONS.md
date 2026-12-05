@@ -163,3 +163,10 @@
 - Chọn: (2)
 - Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: khách không còn bị bỏ rơi khi worker chết; (3) chuyển người lặp lại sau mỗi lần người vận hành `resume` nên bị loại; (1) cần migration lược đồ mà (2) đạt cùng hành vi; trạng thái job vẫn là DONE nên mọi chỗ đọc hiện có không đổi. Đổi lại dead-letter chỉ liệt kê job chưa xử lý; lỗi gốc nằm trong `last_error` và nhật ký `pipeline.handoff` (lý do `dead_letter`).
 - Đường lùi: Hoàn nguyên commit; job đã đóng vẫn là DONE hợp lệ
+
+### D-024 · 2026-12-05T20:10:00+00:00 · AUD-CODE-008/009/011 (biên nhận muộn), CODE-028 (sổ outbox sau restore), CODE-016 (webhook nhỏ giọt): sửa hay chấp nhận có hạn
+
+- Phương án: (1) Sửa cả năm bằng thêm bảng lịch sử đối soát, trạng thái sổ outbox mới và hạn tổng cho mỗi yêu cầu HTTP · (2) Sửa ba mục biên nhận muộn bằng thay đổi nhỏ không migration, chấp nhận có hạn CODE-028 và CODE-016
+- Chọn: (2)
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: kết quả mơ hồ đến muộn thì giữ hội thoại (cách hiểu chặt hơn "chưa rõ thì giữ"), lịch sử đối soát không mất, mã nhà cung cấp thật không bị gõ tay đè; lịch sử đi chung cột `resolution_json` nên không cần migration. CODE-028 chỉ lệch sổ, không gửi trùng, và nháp vẫn cần duyệt gắn phiên bản; CODE-016 chỉ xảy ra khi lộ ra mạng, mà tài liệu đã bắt buộc proxy đệm; hạn tổng trên máy chủ đơn luồng của thư viện chuẩn là phức tạp không tương xứng.
+- Đường lùi: Hoàn nguyên commit (cột `resolution_json` đọc được cả hai dạng); mở lại hai dòng chấp nhận nếu có connector thật nghe cổng mạng không qua proxy

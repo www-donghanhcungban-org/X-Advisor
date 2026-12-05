@@ -229,6 +229,7 @@ class Draft:
     failure_reason: str | None = None
     provenance: Provenance | None = None
     resolution: DeliveryResolution | None = None
+    earlier_resolutions: tuple[DeliveryResolution, ...] = ()  # superseded reconciliations, oldest first
 
 
 @dataclass(frozen=True)
