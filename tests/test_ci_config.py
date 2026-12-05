@@ -97,15 +97,28 @@ class CiConfigTests(unittest.TestCase):
 
     def test_dev_tools_in_ci_are_pinned_with_hashes(self) -> None:
         # AUD-DEP-001: versions and hashes live in requirements-dev.txt, which Dependabot reads.
-        self.assertIn("pip install --require-hashes -r requirements-dev.txt", CI)
-        self.assertNotRegex(CI, r"pip install (?!--require-hashes|--no-deps \.)\S*[a-z]==")
+        installs = re.findall(r"(?m)\bpip install\b(.*)$", CI)
+        self.assertTrue(installs)
+        for arguments in installs:
+            self.assertIn(
+                arguments.strip(),
+                ("--require-hashes -r requirements-dev.txt", "--no-deps ."),
+                "every CI `pip install` must come from the hashed lock file (or be the project itself)",
+            )
         lock = (ROOT / "requirements-dev.txt").read_text(encoding="utf-8")
-        requirements = re.findall(r"(?m)^([A-Za-z0-9_.-]+)(.*?)(?=^\S|\Z)", lock, flags=re.S)
-        names = {name.lower().replace("_", "-") for name, _ in requirements if not name.startswith("#")}
+        lines = [line for line in lock.splitlines() if line.strip() and not line.startswith("#")]
+        self.assertTrue(lines)
+        pins = [line for line in lines if not line.startswith(" ")]
+        for line in pins:
+            self.assertRegex(line, r"^[A-Za-z0-9_.-]+==\d+(\.\d+)+ \\$", "pins must be exact")
+        for line in lines:
+            if line.startswith(" "):
+                self.assertRegex(line, r"^    --hash=sha256:[0-9a-f]{64}( \\)?$")
+        blocks = re.split(r"(?m)^(?=\S)", "\n".join(lines))
+        for block in filter(None, blocks):
+            self.assertIn("--hash=sha256:", block, block.splitlines()[0])
+        names = {line.split("==")[0].lower().replace("_", "-") for line in pins}
         self.assertTrue({"ruff", "mypy", "build"} <= names)
-        for name, rest in requirements:
-            self.assertRegex(rest.lstrip(), r"^==\d+(\.\d+)+", name)
-            self.assertRegex(rest, r"--hash=sha256:[0-9a-f]{64}", name)
 
     def test_build_backend_has_an_upper_bound(self) -> None:
         requires = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["build-system"][
