@@ -200,5 +200,53 @@ class DemoEncodingTests(unittest.TestCase):
         self.assertIn("offline", result.stdout)
 
 
+class CustomerTextIntakeTests(unittest.TestCase):
+    def test_a_harmless_control_character_does_not_make_the_message_vanish(self) -> None:
+        advisor = Advisor(InMemoryStore())
+        for index, char in enumerate(("\x0b", "\x0c", "\x85")):
+            with self.subTest(char=repr(char)):
+                event = InboundEvent(KEY, f"m{index}", f"Giờ mở cửa{char}hôm nay?")
+                self.assertTrue(advisor.receive(event))
+                self.assertNotIn(char, advisor.get_conversation(KEY).events[-1].text)
+
+    def test_nul_and_surrogates_are_still_refused(self) -> None:
+        advisor = Advisor(InMemoryStore())
+        with self.assertRaises(ValueError):
+            advisor.receive(InboundEvent(KEY, "m1", "chào\x00shop"))
+        with self.assertRaises(ValueError):
+            InboundEvent(KEY, "m2", "chào\ud800shop")
+
+
+class RequeueTenantTests(unittest.TestCase):
+    def test_an_operator_of_another_tenant_cannot_requeue_a_held_entry(self) -> None:
+        from x_advisor import OutboxState, PolicyViolation
+
+        store = InMemoryStore()
+        advisor = Advisor(store, id_factory=lambda: "d1")
+        advisor.set_kill_switch(False)
+        advisor.ingest(InboundEvent(KEY, "m1", "Giờ mở cửa?"))
+        provenance = Provenance("tenant-a", "d", "m", "p1", "sha256:abc", source_refs=())
+        advisor.create_draft(
+            KEY,
+            "Mở cửa 08:00.",
+            expected_conversation_version=advisor.get_conversation(KEY).version,
+            provenance=provenance,
+        )
+        draft = advisor.get_draft("d1")
+        entry = advisor.approve_and_enqueue("d1", "op-a", expected_revision=1, expected_recipient=KEY)[1]
+        for now in (0, 100, 200):
+            store.lease_outbox("w", now, 50, 2)
+        held = store.get_outbox(entry.outbox_id)
+        self.assertEqual((OutboxState.HELD, "max_attempts_exceeded"), (held.state, held.note))
+        other = ConversationKey("tenant-b", "mock", "account-b", "chat-9", "user-9")
+        with self.assertRaisesRegex(PolicyViolation, "recipient_mismatch"):
+            advisor.requeue_held_outbox(entry.outbox_id, "op-b", expected_recipient=other)
+        self.assertEqual(OutboxState.HELD, store.get_outbox(entry.outbox_id).state)
+        self.assertEqual(
+            OutboxState.QUEUED,
+            advisor.requeue_held_outbox(entry.outbox_id, "op-a", expected_recipient=draft.key).state,
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
