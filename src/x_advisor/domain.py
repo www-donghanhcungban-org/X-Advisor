@@ -113,8 +113,13 @@ class InboundEvent:
         # hold is refused here (AUD-CODE-012); the stricter clean-text rules are for operator input.
         for name in ("event_id", "text"):
             _require_encodable(getattr(self, name), name)
-        # Normalize at the boundary so NFD and NFC spellings of the same words are one value.
-        object.__setattr__(self, "text", normalize_text(self.text))
+        # Normalize at the boundary so NFD and NFC spellings of the same words are one value. A control
+        # character such as a Word soft break (U+000B) or a form feed is a line break to the customer, not
+        # a reason to lose the message, so it becomes a space; NUL stays and is refused on intake.
+        text = "".join(
+            " " if unicodedata.category(ch) == "Cc" and ch not in "\t\n\r\x00" else ch for ch in self.text
+        )
+        object.__setattr__(self, "text", normalize_text(text))
 
 
 @dataclass(frozen=True)
