@@ -183,6 +183,22 @@ class GroundingTests(unittest.TestCase):
                 self.assertIs(PolicyDecision.HANDOFF, verdict.decision)
                 self.assertIn(f"reply_topic:{topic}", verdict.reasons)
 
+    def test_a_topic_written_without_spaces_or_with_digits_attached_is_still_found(self) -> None:
+        validator = Validator(KnowledgeBase())
+        for text, topic in (
+            ("hoàntiền", "refund"),
+            ("thanhtoán", "payment"),
+            ("chuyểnkhoản ngay", "payment"),
+            ("khởikiện", "legal"),
+            ("OTP123", "payment"),
+            ("cvv123", "payment"),
+        ):
+            with self.subTest(text=text):
+                self.assertIn(topic, validator.matched_topics(text))
+        for text in ("photoptic", "hotpot", "okê"):
+            with self.subTest(text=text):
+                self.assertEqual([], validator.matched_topics(text))
+
     def test_an_unseen_character_between_words_is_still_a_gap_between_them(self) -> None:
         validator = Validator(KnowledgeBase())
         for sep in ("\u200b", "\u200c", "\u2060", "\ufeff", "\u00ad", "\u200e"):

@@ -24,10 +24,13 @@ from .knowledge import EntryKind, KnowledgeBase, KnowledgeEntry
 
 
 def _phrase_pattern(phrase: str) -> str:
-    """A pattern for a topic phrase that survives spacing and punctuation changes and plural endings."""
+    """A pattern for a topic phrase that survives spacing and punctuation changes and plural endings.
+
+    Words may be run together (``hoàntiền``) and digits may touch the phrase (``otp123``): only a
+    letter next to the phrase makes it part of another word (AUD-CODE-032)."""
     words = [re.escape(word) for word in squash_text(phrase).split()]
-    joined = r"\s".join(words)
-    return rf"(?<!\w){joined}(?:s|es)?(?!\w)"
+    joined = r"\s*".join(words)
+    return rf"(?<![^\W\d_]){joined}(?:s|es)?(?![^\W\d_])"
 
 
 @dataclass(frozen=True)
