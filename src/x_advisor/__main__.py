@@ -19,7 +19,7 @@ from .domain import (
     Provenance,
     SendReceipt,
 )
-from .knowledge import EntryKind, KnowledgeBase, KnowledgeEntry
+from .knowledge import EntryKind, KnowledgeBase, KnowledgeEntry, SourceGuard
 from .mock_channel import AUTH_HEADER, MockChannel
 from .models import (
     DataClass,
@@ -168,9 +168,13 @@ def run_pipeline_demo() -> dict[str, object]:
     is not an AI, and fixed timestamps. Nothing leaves the process.
     """
     ids = itertools.count(1)
-    advisor = InMemoryAdvisor(id_factory=lambda: f"draft-demo-{next(ids)}")
-    advisor.set_kill_switch(False)
     knowledge = KnowledgeBase()
+    now = 1_000
+    advisor = InMemoryAdvisor(
+        id_factory=lambda: f"draft-demo-{next(ids)}",
+        source_guard=SourceGuard(knowledge, lambda: now),
+    )
+    advisor.set_kill_switch(False)
     knowledge.add(
         KnowledgeEntry(
             "demo",
@@ -208,7 +212,6 @@ def run_pipeline_demo() -> dict[str, object]:
     )
     channel = MockChannel(_DEMO_KEY, tenant_id="demo", channel_account_id="account-demo")
     receiver = WebhookReceiver(advisor, channel)
-    now = 1_000
 
     def customer_says(chat: str, message_id: str, text: str) -> str:
         body = {

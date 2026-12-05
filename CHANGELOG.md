@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+* Duyệt và gửi kiểm lại hiệu lực nguồn tri thức mà nháp trích dẫn (AUD-CODE-026): nháp trích giá cũ bị chặn lúc duyệt (`source_not_current`) và bị huỷ lúc gửi, không còn tới khách sau khi giá đổi. Thêm `SourceGuard`, `Advisor(source_guard=...)`, `Advisor.cancel_stale_drafts()`; `Pipeline` từ chối `Advisor` không có `SourceGuard`.
+
 ## [0.2.1](https://github.com/www-donghanhcungban-org/X-Advisor/compare/v0.2.0...v0.2.1) (2026-12-02)
 
 ### Changed
