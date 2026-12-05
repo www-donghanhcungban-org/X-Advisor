@@ -502,6 +502,12 @@ class SqliteStore:
         )
         return cursor.rowcount == 1
 
+    def settle_dead_job(self, job: Job) -> bool:
+        cursor = self._conn.execute(
+            "UPDATE jobs SET state = 'done' WHERE job_id = ? AND state = 'dead'", (job.job_id,)
+        )
+        return cursor.rowcount == 1
+
     def enqueue_outbox(self, draft_id: str, draft_revision: int) -> OutboxEntry | None:
         check_revision(draft_revision)
         try:

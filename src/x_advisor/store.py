@@ -99,6 +99,14 @@ class Store(Protocol):
         """Release a leased job back to the queue with an error; False when the lease was lost."""
         ...
 
+    def settle_dead_job(self, job: Job) -> bool:
+        """Close a dead-letter job as done, keeping its error; False unless the stored job is still dead.
+
+        It is how a sweep takes a dead-letter job off the list once a person has been given the
+        conversation, so the next sweep does not hand the conversation over again (AUD-CODE-054).
+        """
+        ...
+
     def enqueue_outbox(self, draft_id: str, draft_revision: int) -> OutboxEntry | None:
         """Queue a send for one draft revision; None if that revision already has an entry.
 
@@ -288,6 +296,13 @@ class InMemoryStore:
         self._jobs[job.job_id] = replace(
             job, state=JobState.QUEUED, lease_owner=None, lease_expires_ms=None, last_error=error
         )
+        return True
+
+    def settle_dead_job(self, job: Job) -> bool:
+        stored = self._jobs.get(job.job_id)
+        if stored is None or stored.state is not JobState.DEAD:
+            return False
+        self._jobs[job.job_id] = replace(stored, state=JobState.DONE)
         return True
 
     def enqueue_outbox(self, draft_id: str, draft_revision: int) -> OutboxEntry | None:

@@ -34,7 +34,7 @@ from .domain import (
     require_text,
     require_version,
 )
-from .jobs import MAX_ATTEMPTS_EXCEEDED, Job
+from .jobs import MAX_ATTEMPTS_EXCEEDED, Job, JobState
 from .knowledge import SourceGuard
 from .outbox import DispatchResult, OutboxEntry, OutboxState
 from .policy import PolicyViolation, validate_send
@@ -103,6 +103,22 @@ class Advisor:
     def fail_job(self, job: Job, error: str) -> bool:
         """Give a leased job back to the queue with a reason; False when the lease was lost."""
         return self._store.fail_job(job, error)
+
+    def dead_jobs(self) -> tuple[Job, ...]:
+        """The dead-letter list: jobs whose attempts ran out without the pipeline handling them."""
+        return self._store.list_jobs(JobState.DEAD)
+
+    def settle_dead_job(self, job: Job, *, hand_off: bool) -> bool:
+        """Close a dead-letter job and, when asked, give its conversation to a person, in one transaction.
+
+        False when the job was no longer dead (another sweep settled it first); then nothing changes.
+        """
+        with self._store.transaction():
+            if not self._store.settle_dead_job(job):
+                return False
+            if hand_off:
+                self.takeover(job.key)
+            return True
 
     def pending_drafts(self, key: ConversationKey | None = None) -> tuple[Draft, ...]:
         """Drafts still ``draft`` or ``approved``, oldest first; all conversations when ``key`` is None."""

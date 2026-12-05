@@ -6,6 +6,7 @@
 
 ### Fixed
 
+* Hàng đợi: `Pipeline.sweep_dead_jobs` chuyển người hội thoại có tin chết trong dead-letter vì worker chết liên tục (AUD-CODE-054); `Store` thêm `settle_dead_job` (đóng job DEAD thành DONE giữ lỗi, không cần migration), `Advisor` thêm `dead_jobs` và `settle_dead_job`; bên cài `Store` riêng cần thêm một phương thức.
 * Workflow: `ingest` giữ thứ tự job theo thứ tự đến của sự kiện kể cả khi có sự kiện lưu bằng `receive` trần (AUD-CODE-044); `DispatchResult.draft` là nháp hiện tại khi người vận hành chốt giao nhận trong lúc gửi (AUD-CODE-045).
 * Store: `SqliteStore.add_job` từ chối hội thoại của khách khác như bộ nhớ (AUD-CODE-041); số ngoài miền (quá 2**63-1, revision nhỏ hơn 1) bị từ chối giống nhau ở cả hai store (AUD-CODE-043).
 * Validator: chủ đề chuyển người viết dính liền (`hoàntiền`, `thanhtoán`) hoặc dính số (`OTP123`) vẫn khớp; chỉ chữ cái liền kề mới biến cụm từ thành từ khác (AUD-CODE-032).
