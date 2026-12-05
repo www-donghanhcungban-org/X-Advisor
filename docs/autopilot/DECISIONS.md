@@ -170,3 +170,10 @@
 - Chọn: (2)
 - Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: kết quả mơ hồ đến muộn thì giữ hội thoại (cách hiểu chặt hơn "chưa rõ thì giữ"), lịch sử đối soát không mất, mã nhà cung cấp thật không bị gõ tay đè; lịch sử đi chung cột `resolution_json` nên không cần migration. CODE-028 chỉ lệch sổ, không gửi trùng, và nháp vẫn cần duyệt gắn phiên bản; CODE-016 chỉ xảy ra khi lộ ra mạng, mà tài liệu đã bắt buộc proxy đệm; hạn tổng trên máy chủ đơn luồng của thư viện chuẩn là phức tạp không tương xứng.
 - Đường lùi: Hoàn nguyên commit (cột `resolution_json` đọc được cả hai dạng); mở lại hai dòng chấp nhận nếu có connector thật nghe cổng mạng không qua proxy
+
+### D-025 · 2026-12-05T20:40:00+00:00 · AUD-DEP-001 (công cụ dev không hash, setuptools không trần), AUD-CI-002 (CODEOWNERS và ruleset)
+
+- Phương án: (1) DEP-001: ghim hash bằng `requirements-dev.txt` cài `--require-hashes` và đặt trần `setuptools<85`; hoặc để Dependabot không thấy phiên bản · CI-002: bật `require_code_owner_review` trong ruleset hoặc chấp nhận có hạn vì D-007 đặt L3
+- Chọn: DEP-001 ghim hash và trần; CI-002 chấp nhận có hạn 2027-03-01, chủ dự án
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: hash chặn gói bị thay sau khi ghim và để Dependabot đọc được phiên bản; đã thử cài `--require-hashes` trong venv sạch và dựng gói bằng `check_package.py`. Đổi ruleset là quyền repo nằm ngoài ủy quyền của PLAN; L3 (D-007) chủ ý bỏ người merge mặc định nên đòi chủ dự án review mọi PR mâu thuẫn với L3.
+- Đường lùi: Hoàn nguyên commit (CI trở lại cài `ruff==` và `mypy==` trực tiếp)
