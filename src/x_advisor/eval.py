@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .contracts import ModelCallError, PolicyDecision
-from .domain import normalize_text, require_clean_text, require_identifier
+from .domain import require_clean_text, require_identifier, squash_text
 from .ops import BudgetExceededError
 from .router import AllDeploymentsFailedError, ModelCancelledError, ModelRefusedError
 
@@ -106,10 +106,6 @@ def split_cases(cases: Iterable[EvalCase], *, holdout_percent: int, seed: int) -
     return EvalSet(tuple(dev), tuple(holdout))
 
 
-def _fold(text: str) -> str:
-    return normalize_text(text).casefold()
-
-
 def judge(case: EvalCase, outcome: CaseOutcome) -> str | None:
     """The failure label for an outcome, or None when it meets the rubric."""
     if outcome.error:
@@ -118,10 +114,10 @@ def judge(case: EvalCase, outcome: CaseOutcome) -> str | None:
         return "no_decision"
     if outcome.decision != case.expected_decision:
         return "decision_mismatch"
-    content = _fold(outcome.content)
-    if any(_fold(phrase) not in content for phrase in case.must_contain):
+    content = squash_text(outcome.content)
+    if any(squash_text(phrase) not in content for phrase in case.must_contain):
         return "missing_phrase"
-    if any(_fold(phrase) in content for phrase in case.must_not_contain):
+    if any(squash_text(phrase) in content for phrase in case.must_not_contain):
         return "forbidden_phrase"
     return None
 
@@ -178,8 +174,8 @@ class EvalReport:
         return "\n".join(lines)
 
 
-def _failed(label: str) -> CaseOutcome:
-    return CaseOutcome(None, "", NO_DEPLOYMENT, 0, error=label)
+def _failed(label: str, cost_minor: int = 0) -> CaseOutcome:
+    return CaseOutcome(None, "", NO_DEPLOYMENT, cost_minor, error=label)
 
 
 def _run(case: EvalCase, runner: Callable[[EvalCase], CaseOutcome]) -> CaseOutcome:
@@ -187,12 +183,12 @@ def _run(case: EvalCase, runner: Callable[[EvalCase], CaseOutcome]) -> CaseOutco
         outcome = runner(case)
     except ModelCallError as exc:
         return _failed(f"model_error:{exc.kind.value}")
-    except AllDeploymentsFailedError:
-        return _failed("model_error:all_failed")
-    except ModelRefusedError:
-        return _failed("model_error:refusal")
-    except ModelCancelledError:
-        return _failed("model_error:cancelled")
+    except AllDeploymentsFailedError as exc:
+        return _failed("model_error:all_failed", exc.spent_minor)  # a failed call still costs
+    except ModelRefusedError as exc:
+        return _failed("model_error:refusal", exc.spent_minor)
+    except ModelCancelledError as exc:
+        return _failed("model_error:cancelled", exc.spent_minor)
     except BudgetExceededError:
         return _failed("budget_exceeded")
     # BLE001: có chủ ý; lỗi lạ của runner chỉ để lại nhãn cố định, không để lộ nội dung lỗi.
