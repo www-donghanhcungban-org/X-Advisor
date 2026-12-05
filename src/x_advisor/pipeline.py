@@ -48,6 +48,16 @@ STOP_WORDS = frozenset(
 )
 
 
+_BUDGET_SKIP = "budget_exhausted"
+_SKIPS = frozenset({_BUDGET_SKIP, "no_adapter", "adapter_mismatch", "unhealthy"})
+
+
+def _only_budget_skips(failure: AllDeploymentsFailedError) -> bool:
+    """True when no deployment was called and at least one was skipped for lack of budget."""
+    outcomes = [attempt.outcome for attempt in failure.attempts]
+    return _BUDGET_SKIP in outcomes and all(outcome in _SKIPS for outcome in outcomes)
+
+
 def _content_words(text: str) -> set[str]:
     return set(re.findall(r"\w+", fold_text(text))) - STOP_WORDS
 
@@ -280,6 +290,11 @@ class Pipeline:
                 BudgetExceededError: "budget_exceeded",
                 ModelCancelledError: "cancelled",
             }[type(exc)]
+            if isinstance(exc, AllDeploymentsFailedError) and _only_budget_skips(exc):
+                label = "budget_exceeded"  # nothing was called: the budget, not the models, said no
+            if job.attempts >= max_attempts:
+                # The next lease would dead-letter this job and nobody would see the customer's message.
+                return self._hand_off(job, now_ms, (label, "attempts_exhausted"))
             self._advisor.fail_job(job, label)
             self._record("pipeline.retry", now_ms, reason=label, job_id=job.job_id)
             return PipelineStep("retry", job.job_id, reasons=(label,))
@@ -300,9 +315,14 @@ class Pipeline:
                 result.content,
                 expected_conversation_version=conversation.version,
                 provenance=provenance,
+                only_if_none_pending=True,
             )
-        except PolicyViolation:
-            self._advisor.finish_job(job)  # a message or a takeover arrived while the model was working
+        except PolicyViolation as violation:
+            # A message or a takeover arrived while the model was working, or another worker whose lease
+            # took over from ours already drafted this message (then ours is the one to drop).
+            self._advisor.finish_job(job)
+            if str(violation) == "already_drafted":
+                return PipelineStep("already_drafted", job.job_id)
             return PipelineStep("superseded", job.job_id)
         self._advisor.finish_job(job)
         self._record(

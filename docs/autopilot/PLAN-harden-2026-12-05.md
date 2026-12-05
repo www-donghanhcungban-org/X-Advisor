@@ -50,7 +50,7 @@ Sửa các phát hiện đã xác minh theo mức, lỗi nào cũng có test tá
 
 ### Đợt 3 — nguồn và hàng đợi
 - [x] `T-304` RA-B2, RA-B7: bản sửa đổi cũ không sống lại khi bản mới hơn đã bắt đầu rồi hết hạn (không còn nguồn thì không báo giá); nhận nguồn bỏ từ phổ biến và hòa điểm giữa hai mục thì hỏi lại thay vì chọn FAQ (files: src/x_advisor/knowledge.py, src/x_advisor/pipeline.py, tests/test_knowledge.py, tests/test_pipeline.py) — Gate: `PYTHONPATH=src python3 -m unittest tests.test_knowledge tests.test_pipeline`
-- [ ] `T-305` RA-B1, RA-B6: worker mất lease không tạo nháp thứ hai; hết ngân sách có nhãn `budget_exceeded` và tin hết lượt thử thì chuyển người, không bị bỏ rơi (files: src/x_advisor/pipeline.py, src/x_advisor/workflow.py, tests/test_pipeline.py) — Gate: `PYTHONPATH=src python3 -m unittest tests.test_pipeline tests.test_inbox_queue`
+- [x] `T-305` RA-B1, RA-B6: worker mất lease không tạo nháp thứ hai; hết ngân sách có nhãn `budget_exceeded` và tin hết lượt thử thì chuyển người, không bị bỏ rơi (files: src/x_advisor/pipeline.py, src/x_advisor/workflow.py, tests/test_pipeline.py) — Gate: `PYTHONPATH=src python3 -m unittest tests.test_pipeline tests.test_inbox_queue`
 - [ ] `T-306` RA-B8: eval so cụm từ không phân biệt dấu, khoảng trắng và dấu câu, và tính chi phí của lần gọi thất bại (files: src/x_advisor/eval.py, src/x_advisor/domain.py, tests/test_eval.py) — Gate: `PYTHONPATH=src python3 -m unittest tests.test_eval tests.test_audit_green_batch_2`
 
 ### Đợt 4 — kết quả còn lại, tài liệu, sổ audit
