@@ -226,6 +226,41 @@ class FlowTests(PipelineCase):
         self.assertEqual(1, len(self.advisor.pending_drafts(self.key())))
 
 
+class RetrievalChoiceTests(PipelineCase):
+    def pipeline_over(self, *entries: KnowledgeEntry) -> Pipeline:
+        base = KnowledgeBase()
+        for item in entries:
+            base.add(item)
+        return Pipeline(
+            Advisor(InMemoryStore(), source_guard=SourceGuard(base, lambda: NOW)),
+            base,
+            Validator(base),
+            Router(registry(), {"rules": self.adapter}),
+            registry=registry(),
+        )
+
+    @staticmethod
+    def faq(entry_id: str, title: str, body: str) -> KnowledgeEntry:
+        return KnowledgeEntry("tenant-a", entry_id, EntryKind.FAQ, 1, title, body, 0, "owner-1")
+
+    def test_everyday_words_alone_never_select_an_entry(self) -> None:
+        pipeline = self.pipeline_over(
+            self.faq("hours", "Giờ mở cửa", "Cửa hàng mở cửa 08:00 và đóng cửa 17:00, cho bạn và khách."),
+        )
+        self.assertEqual([], pipeline._retrieve("tenant-a", "Cho tôi hỏi là bạn và cửa có không?", NOW))
+        found = pipeline._retrieve("tenant-a", "Cho tôi hỏi giờ mở cửa hôm nay", NOW)
+        self.assertEqual(["hours"], [e.entry_id for e in found])
+
+    def test_a_tie_between_two_entries_selects_neither(self) -> None:
+        pipeline = self.pipeline_over(
+            self.faq("ship-hn", "Giao hàng Hà Nội", "Giao hàng nội thành trong ngày."),
+            self.faq("ship-hcm", "Giao hàng Sài Gòn", "Giao hàng nội thành trong ngày."),
+        )
+        self.assertEqual([], pipeline._retrieve("tenant-a", "Giao hàng nội thành mất bao lâu?", NOW))
+        found = pipeline._retrieve("tenant-a", "Giao hàng Hà Nội nội thành mất bao lâu?", NOW)
+        self.assertEqual(["ship-hn"], [e.entry_id for e in found])
+
+
 class StaleSourceTests(PipelineCase):
     """AUD-CODE-026: a draft that cites a price must not be approved or sent after the price changed."""
 

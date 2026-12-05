@@ -6,6 +6,7 @@
 
 ### Fixed
 
+* Kiến thức: bản sửa đổi cũ không sống lại khi bản mới hơn hết hạn (AUD-CODE-049); nhận nguồn bỏ từ thường và không chọn mục nào khi hai mục hòa điểm, câu trả lời sẽ hỏi lại khách (AUD-CODE-050).
 * Validator: từ chủ đề chuyển người không còn bị che bằng chữ toàn phần hay ký tự vô hình (AUD-CODE-046); câu trả lời chạm hoàn tiền, pháp lý, thanh toán thì chuyển người (AUD-CODE-047); con số hay từ chỉ số lượng không có trong nguồn đã trích thì chuyển người, không chép chữ số vào lý do (AUD-CODE-048).
 * Tin khách chứa ký tự điều khiển vô hại (ngắt dòng của Word, form feed) không còn bị bỏ mất (AUD-CODE-039); `requeue_held_outbox` cần `expected_recipient` nên không thả được entry của tenant khác (AUD-CODE-040).
 * Lượt rà delta 2026-12-05: khôi phục cơ sở dữ liệu bị ngắt không còn làm mất commit nằm trong log (AUD-CODE-033); sao lưu và khôi phục giữ quyền 0600 (AUD-CODE-035); lỗi xác thực không đẩy bản ghi duyệt khỏi nhật ký (AUD-CODE-034); console duyệt được nháp có mã chứa ký tự không an toàn cho URL (AUD-CODE-036); `OpsLog` chặn thêm tên bí mật (AUD-CODE-037); `demo` không sập trên terminal không hiển thị được tiếng Việt (AUD-CODE-038).

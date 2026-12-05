@@ -135,3 +135,10 @@
 - Chọn: Danh sách đóng: gấp NFKC và bỏ ký tự định dạng trước khi khớp; chủ đề hoàn tiền, pháp lý, thanh toán trong câu trả lời thì chuyển người; mọi chữ số hay từ chỉ số lượng không có trong nguồn đã trích hoặc giá đã trích thì chuyển người
 - Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: lớp lỗi giá viết lạ đã qua T-213 và T-214 nên theo D-611 đổi sang danh sách đóng. Số không có trong nguồn đã duyệt không được đến khách mà không có người; sai lệch nghiêng về chuyển người. Cố ý bỏ 'một' và 'năm' khỏi danh sách từ chỉ số lượng vì thường là từ thường; số tiền thật luôn kèm đơn vị và đã bị kiểm giá bắt.
 - Đường lùi: Hoàn nguyên commit T-303; bỏ _unbacked_numbers và REPLY_HANDOFF_TOPICS trong validator.py
+
+### D-020 · 2026-12-05T18:23:48+00:00 · Khi bản sửa đổi mới nhất của một mục hết hạn, có quay về bản cũ không; và khi hai mục hòa điểm khi nhận nguồn thì chọn thế nào
+
+- Phương án: (1) Quay về bản cũ còn hiệu lực; chọn mục đầu khi hòa · (2) Bản mới nhất đã bắt đầu thì thay hẳn bản cũ, hết hạn là không còn nguồn; từ thường không tính điểm; hòa điểm thì không chọn mục nào để câu trả lời hỏi lại khách
+- Chọn: Bản mới nhất đã bắt đầu thì thay hẳn bản cũ, hết hạn là không còn nguồn; từ thường không tính điểm; hòa điểm thì không chọn mục nào để câu trả lời hỏi lại khách
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: bản cũ là bản chủ cửa hàng đã sửa, hiện lại thì báo giá hay giờ mở cửa sai; không có nguồn thì chính sách hiện có đã bắt hỏi lại khách (ASK). Chọn bừa một FAQ khi hòa điểm cũng dễ trích sai nguồn. Cố ý không đưa 'cua' vào từ thường vì sau khi bỏ dấu 'của' và 'cửa' trùng nhau.
+- Đường lùi: Hoàn nguyên commit T-304; _applicable trở lại chọn bản mới nhất còn hiệu lực, _retrieve trở lại chọn điểm cao nhất
