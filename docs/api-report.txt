@@ -148,7 +148,7 @@ class ModelErrorKind(str, Enum)
   members: QUOTA, TIMEOUT, UNAVAILABLE, MALFORMED, REFUSAL, CANCELLED
 exception ModelRefusedError(Exception)
 class OpsLog()
-  init(capacity=...)
+  init(capacity=..., *, volatile_capacity=...)
   method events(kind=...)
   method record(kind, *, at_ms, fields)
 class OutboundMessage()

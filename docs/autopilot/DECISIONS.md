@@ -121,3 +121,10 @@
 - Chọn: SourceGuard tiêm vào Advisor, kiểm ở approve và send; Pipeline từ chối Advisor không có guard
 - Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: quyền gửi quyết định ở Advisor nên kiểm phải nằm ở cùng chỗ, tại hai điểm duyệt và gửi, kể cả khi người vận hành đi qua giao diện duyệt không qua Pipeline. Giữ ranh giới: workflow không biết KnowledgeBase, chỉ biết một guard có đồng hồ do người gọi cấp. Pipeline bắt buộc có guard để không dựng được cấu hình hở.
 - Đường lùi: Bỏ tham số source_guard và nhánh source_not_current ở workflow.py, bỏ kiểm trong Pipeline.__init__; hoàn nguyên commit f806ab9
+
+### D-018 · 2026-12-05T18:14:03+00:00 · Duyệt PLAN-harden-2026-12-05 từ rà delta a47d0d7..dde6272
+
+- Phương án: (1) Sửa từng phát hiện đã tái hiện, theo mức, một lát mỗi PR · (2) Chỉ ghi phát hiện vào sổ audit rồi hoãn
+- Chọn: Sửa từng phát hiện đã tái hiện, theo mức, một lát mỗi PR
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: một lỗi đỏ mất dữ liệu khi khôi phục và các lỗi cam ở kiểm giá, chủ đề chuyển người; đều đã tái hiện và sửa được trong lõi offline, không cần khóa hay tài khoản. Lớp lỗi giá đổi sang danh sách đóng (D-611).
+- Đường lùi: Hoàn nguyên từng PR của đợt; PLAN đóng bằng loop block
