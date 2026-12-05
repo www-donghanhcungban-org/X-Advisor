@@ -114,3 +114,10 @@
 - Chọn: Ghi đúng bằng chứng audit hiện có và rà phát hiện bằng kiểm thử trước khi thay đổi chính sách
 - Lý do (tiêu chí chất lượng cuối): Bằng chứng kiểm lại được và không che nợ rà soát; chính sách gửi cần thiết kế riêng.
 - Đường lùi: Hoàn nguyên thay đổi sổ bằng commit mới nếu chứng cứ sai.
+
+### D-017 · 2026-12-05T18:03:41+00:00 · Kiểm lại hiệu lực nguồn tri thức lúc duyệt và gửi (AUD-CODE-026) đặt ở đâu và bắt buộc đến mức nào?
+
+- Phương án: (1) Validator kiểm lại trong Pipeline trước khi gọi approve · (2) SourceGuard tiêm vào Advisor, kiểm ở approve và send; Pipeline từ chối Advisor không có guard · (3) Đưa KnowledgeBase vào Advisor và kiểm trực tiếp
+- Chọn: SourceGuard tiêm vào Advisor, kiểm ở approve và send; Pipeline từ chối Advisor không có guard
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: quyền gửi quyết định ở Advisor nên kiểm phải nằm ở cùng chỗ, tại hai điểm duyệt và gửi, kể cả khi người vận hành đi qua giao diện duyệt không qua Pipeline. Giữ ranh giới: workflow không biết KnowledgeBase, chỉ biết một guard có đồng hồ do người gọi cấp. Pipeline bắt buộc có guard để không dựng được cấu hình hở.
+- Đường lùi: Bỏ tham số source_guard và nhánh source_not_current ở workflow.py, bỏ kiểm trong Pipeline.__init__; hoàn nguyên commit f806ab9
