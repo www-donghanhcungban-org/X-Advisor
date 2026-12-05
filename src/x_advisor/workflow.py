@@ -138,10 +138,15 @@ class Advisor:
 
         Returns whether the event was new. An exact replay changes nothing but still makes sure the
         event has a job, so an event received without one is picked up; a conflicting reuse raises.
+        Earlier events of the conversation that were stored by a bare ``receive`` get their jobs first,
+        so jobs keep the order the events arrived in (AUD-CODE-044).
         """
         with self._store.transaction():
             is_new = self.receive(event)
-            self._store.add_job(event.key, event.event_id)
+            for earlier in self.get_conversation(event.key).events:
+                self._store.add_job(event.key, earlier.event_id)  # a no-op for an event that has its job
+                if earlier.event_id == event.event_id:
+                    break
             return is_new
 
     def create_draft(
@@ -363,6 +368,7 @@ class Advisor:
                         # Paused between the check and the send: leave the lease to expire, nothing was sent.
                         return DispatchResult("paused", entry, draft)
                     if code == "delivery_resolved_during_send":
+                        draft = self._store.get_draft(entry.draft_id) or draft  # as it is now, not before
                         settled = (OutboxState.HELD, code)
                     elif code == "source_not_current":
                         self.cancel_stale_drafts()

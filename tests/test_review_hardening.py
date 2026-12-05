@@ -307,6 +307,23 @@ class StoreParityTests(unittest.TestCase):
                         store.enqueue_outbox("d1", revision)
 
 
+class JobOrderTests(unittest.TestCase):
+    def test_jobs_run_in_the_order_the_events_arrived_even_after_a_bare_receive(self) -> None:
+        for name, store in StoreParityTests.stores(self):  # type: ignore[arg-type]
+            with self.subTest(store=name):
+                advisor = Advisor(store)
+                advisor.receive(InboundEvent(KEY, "e1", "Câu một"))  # stored, but no job yet
+                advisor.ingest(InboundEvent(KEY, "e2", "Câu hai"))
+                advisor.ingest(InboundEvent(KEY, "e1", "Câu một"))  # exact replay
+                order = []
+                for _ in range(3):
+                    job = advisor.next_job("w", 0)
+                    if job is not None:
+                        order.append(job.event_id)
+                        advisor.finish_job(job)
+                self.assertEqual(["e1", "e2"], order)
+
+
 class VacuumOrderTests(unittest.TestCase):
     def test_pending_drafts_keep_their_order_after_deletes_and_vacuum(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
