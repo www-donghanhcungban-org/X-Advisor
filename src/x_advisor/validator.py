@@ -160,6 +160,12 @@ class Validator:
             reasons.append(f"topic:{name}")
             handoff = True
 
+        # A reply that asks the customer to pay or hand over card or OTP data needs a person even when
+        # the customer did not mention payment (AUD-CODE-025).
+        if "payment" in self.matched_topics(proposal.content):
+            reasons.append("reply_topic:payment")
+            handoff = True
+
         cited: list[KnowledgeEntry] = []
         for ref in proposal.source_refs:
             entry = self._knowledge.resolve(tenant_id, ref, now_ms)

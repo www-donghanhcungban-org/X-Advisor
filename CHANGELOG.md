@@ -7,6 +7,7 @@
 ### Fixed
 
 * Duyệt và gửi kiểm lại hiệu lực nguồn tri thức mà nháp trích dẫn (AUD-CODE-026): nháp trích giá cũ bị chặn lúc duyệt (`source_not_current`) và bị huỷ lúc gửi, không còn tới khách sau khi giá đổi. Thêm `SourceGuard`, `Advisor(source_guard=...)`, `Advisor.cancel_stale_drafts()`; `Pipeline` từ chối `Advisor` không có `SourceGuard`.
+* Lô audit 🟢: từ chối surrogate lẻ ở biên nhận và sự kiện (CODE-012), ký tự điều khiển và ký tự trống giả (CODE-013); đổi CRLF thành LF để duyệt nháp qua trình duyệt (CODE-015); câu trả lời chạm chủ đề thanh toán chuyển người (CODE-025); `evaluate` chịu được runner trả sai kiểu và tập holdout rỗng (CODE-027); `Operator` nhận generator (CODE-029); `restore_database` không báo lỗi sau khi đã đổi xong, và `OpsLog` phân biệt mã định danh với bí mật (CODE-032); kiểm bảng SQLite chỉ đếm bảng thật (DATA-006); `migrate()` từ chối phiên bản âm (DATA-007); test ghim ranh giới import (ARCH-001).
 
 ## [0.2.1](https://github.com/www-donghanhcungban-org/X-Advisor/compare/v0.2.0...v0.2.1) (2026-12-02)
 

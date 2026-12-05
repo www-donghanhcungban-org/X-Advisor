@@ -16,6 +16,7 @@ worker first.
 
 from __future__ import annotations
 
+import contextlib
 import os
 import re
 import sqlite3
@@ -33,10 +34,12 @@ from .workflow import Advisor
 MAX_FIELD_CHARS = 500
 DAY_MS = 86_400_000
 _SECRET_NAME = re.compile(
-    r"secret|token|passw|pwd|authorization|bearer|api[_-]?key|access[_-]?key|private|credential"
-    r"|cookie|session|signature|(?:^|[_-])key$",
+    r"secret|token|passw|pwd|authorization|bearer|api[_-]?key|access[_-]?key|private|credential|passphrase"
+    r"|cookie|session[_-]?(?:key|secret|token|cookie)|signature|(?:^|[_-])(?:otp|pin|jwt)(?:$|[_-])|(?:^|[_-])key$",
     re.IGNORECASE,
 )
+# Identifiers that end in "key" or start with "session" but are not secrets.
+_NOT_SECRET_NAMES = frozenset({"idempotency_key", "idempotency-key", "session_id", "session-id"})
 
 
 def _whole(value: object, name: str, *, minimum: int = 0) -> int:
@@ -62,7 +65,7 @@ class OpsLog:
         require_identifier(kind, "kind")
         _whole(at_ms, "at_ms")
         for name, value in fields.items():
-            if _SECRET_NAME.search(name):
+            if name.lower() not in _NOT_SECRET_NAMES and _SECRET_NAME.search(name):
                 raise ValueError(f"field {name!r} looks like a secret and is never logged")
             if type(value) not in (str, int, bool):
                 raise ValueError(f"field {name!r} must be a string, an integer or a boolean")
@@ -268,7 +271,10 @@ def _verify(path: Path) -> None:
         if not 1 <= version <= LATEST_VERSION:
             raise RestoreError(f"unsupported schema version {version}")
         names = {
-            r[0] for r in connection.execute("SELECT name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'")
+            r[0]
+            for r in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
+            )
         }
         if not names >= expected_tables(version):
             raise RestoreError("the file is not an X-Advisor database")
@@ -357,9 +363,10 @@ def restore_database(backup: str | Path, target: str | Path, *, replace: bool = 
             for original, parked in moved:
                 os.replace(parked, original)
             raise
+        done = True  # the swap is complete: a failed cleanup below must not report a failed restore
         for _, parked in moved:
-            parked.unlink(missing_ok=True)
-        done = True
+            with contextlib.suppress(OSError):
+                parked.unlink(missing_ok=True)
     except (sqlite3.Error, MigrationError, OSError) as exc:
         raise RestoreError("the restore failed") from exc
     finally:

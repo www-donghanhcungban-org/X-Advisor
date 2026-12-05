@@ -94,13 +94,16 @@ class Operator:
 
     def __post_init__(self) -> None:
         require_identifier(self.operator_id, "operator_id")
-        if isinstance(self.tenant_ids, (str, bytes)) or not self.tenant_ids:
+        if isinstance(self.tenant_ids, (str, bytes)):
             raise ValueError("tenant_ids must be a nonempty collection of tenant IDs")
-        for tenant_id in self.tenant_ids:
+        scope = frozenset(self.tenant_ids)  # materialize once: an iterator would be spent by the checks below
+        if not scope:
+            raise ValueError("tenant_ids must be a nonempty collection of tenant IDs")
+        for tenant_id in scope:
             require_identifier(tenant_id, "tenant_id")
             if tenant_id == "*":
                 raise ValueError("tenant_ids does not accept wildcard access")
-        object.__setattr__(self, "tenant_ids", frozenset(self.tenant_ids))
+        object.__setattr__(self, "tenant_ids", scope)
 
 
 class ReviewConsole:
