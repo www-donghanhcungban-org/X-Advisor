@@ -21,6 +21,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from typing import Any
+from urllib.parse import unquote
 
 from . import webhook as _webhook
 from .domain import ConversationKey, Draft, DraftState, UnknownDraftError, normalize_text, require_identifier
@@ -403,7 +404,7 @@ def make_console_server(console: ReviewConsole, host: str = "127.0.0.1", port: i
                 self._json(503, {"error": "unavailable"})
 
         def do_POST(self) -> None:
-            parts = self.path.strip("/").split("/")
+            parts = [unquote(part) for part in self.path.strip("/").split("/")]
             try:
                 if len(parts) != 4 or parts[:2] != ["api", "drafts"] or parts[3] not in ("approve", "revise"):
                     raise ConsoleError(404, "not_found")
