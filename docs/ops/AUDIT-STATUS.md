@@ -1,24 +1,24 @@
 # AUDIT-STATUS — X-Advisor
 
-> Cập nhật: 2026-12-01 · Báo cáo gần nhất: `docs/ops/AUDIT-REPORT-2026-12-01.md`
+> Cập nhật: 2026-12-05 · Báo cáo gần nhất: `docs/ops/AUDIT-REPORT-2026-12-01.md`
 
 ## Nhóm
 
 | # | Mã | Nhóm | Trạng thái | SHA | Ngày | Ghi chú |
 |---|---|---|---|---|---|---|
-| 1 | ARCH | Kiến trúc & ranh giới | đã quét | f71a9b2a1cf038b184ae0136d346610e43c4272f | 2026-12-05 | Ranh giới import sạch (đo bằng grep); lint-imports chưa cài |
-| 2 | SEC | Bảo mật | đã quét | f71a9b2a1cf038b184ae0136d346610e43c4272f | 2026-12-05 | gitleaks toàn lịch sử sạch; semgrep, osv-scanner, bandit chưa cài (chưa biết) |
-| 3 | CODE | Chất lượng mã | đã quét | f71a9b2a1cf038b184ae0136d346610e43c4272f | 2026-12-05 | ruff và mypy xanh trong gate-fast; vulture, jscpd chưa cài |
-| 4 | TEST | Kiểm thử | đã quét | f71a9b2a1cf038b184ae0136d346610e43c4272f | 2026-12-05 | Coverage 96% có branch; mutation 4 chốt đều có test đỏ |
+| 1 | ARCH | Kiến trúc & ranh giới | đã quét | 9b5e783784098a767d8299f4a21e994cfae745b3 | 2026-12-05 | Ranh giới import sạch (đo bằng grep); lint-imports chưa cài |
+| 2 | SEC | Bảo mật | đã quét | 9b5e783784098a767d8299f4a21e994cfae745b3 | 2026-12-05 | gitleaks toàn lịch sử sạch; semgrep, osv-scanner, bandit chưa cài (chưa biết) |
+| 3 | CODE | Chất lượng mã | đã quét | 9b5e783784098a767d8299f4a21e994cfae745b3 | 2026-12-05 | ruff và mypy xanh trong gate-fast; vulture, jscpd chưa cài |
+| 4 | TEST | Kiểm thử | đã quét | 9b5e783784098a767d8299f4a21e994cfae745b3 | 2026-12-05 | Coverage 96% có branch; mutation 4 chốt đều có test đỏ |
 | 5 | PERF | Hiệu năng | rút gọn | 445f6ed2e11987750eabe969597a2de3a7f9c8ba | 2026-12-01 | Chỉ đo thời gian suite (khoảng 1 giây) và demo; không có benchmark, k6 chưa cài |
 | 6 | A11Y | A11y & UX | N/A | | | Không có UI (không có html, tsx, vue, css, android, ios) |
 | 7 | DEP | Phụ thuộc | đã quét | 445f6ed2e11987750eabe969597a2de3a7f9c8ba | 2026-12-01 | Runtime không có phụ thuộc; công cụ dev xem AUD-DEP-001; pip-audit chưa chạy |
 | 8 | CI | CI/CD | đã quét | 445f6ed2e11987750eabe969597a2de3a7f9c8ba | 2026-12-01 | actionlint, zizmor chưa cài; reviewer đọc tay quyền và ghim SHA |
-| 9 | DOC | Tài liệu | đã quét | bf11aa989dcdd0466c2ebe133369a7b4f641c623 | 2026-12-05 | Rà delta: README, CHANGELOG, OPERATIONS khớp mã (test_repo_hygiene và test_ci_config xanh); OPERATIONS sửa theo chữ ký `requeue_held_outbox` mới; `PLAN-*` là kế hoạch, không có mã; lychee chưa cài, liên kết ngoài kiểm bằng scheduled.yml |
-| 10 | DATA | Dữ liệu | đã quét | f71a9b2a1cf038b184ae0136d346610e43c4272f | 2026-12-05 | `audit plan` đánh N/A vì không có SQL; thực tế có SqliteStore và migrations.py nên quét; ghi nhận lỗi dò của plan |
+| 9 | DOC | Tài liệu | đã quét | 9b5e783784098a767d8299f4a21e994cfae745b3 | 2026-12-05 | Rà delta: README, CHANGELOG, OPERATIONS khớp mã (test_repo_hygiene và test_ci_config xanh); OPERATIONS sửa theo chữ ký `requeue_held_outbox` mới; `PLAN-*` là kế hoạch, không có mã; lychee chưa cài, liên kết ngoài kiểm bằng scheduled.yml |
+| 10 | DATA | Dữ liệu | đã quét | 9b5e783784098a767d8299f4a21e994cfae745b3 | 2026-12-05 | `audit plan` đánh N/A vì không có SQL; thực tế có SqliteStore và migrations.py nên quét; ghi nhận lỗi dò của plan |
 | 11 | CFG | Cấu hình & bí mật | đã quét | 445f6ed2e11987750eabe969597a2de3a7f9c8ba | 2026-12-01 | Nạp JSON deployment; fuzz 11 trường không lọt ngoại lệ |
-| 12 | XFEAT | Thống nhất chéo tính năng | đã quét | f71a9b2a1cf038b184ae0136d346610e43c4272f | 2026-12-05 | InMemoryStore và SqliteStore lệch ở chuỗi không mã hóa UTF-8 được |
-| 13 | HAR | Harness & quy trình agent | đã quét | f71a9b2a1cf038b184ae0136d346610e43c4272f | 2026-12-05 | `doctor` 0 lỗi, 1 cảnh báo sandbox |
+| 12 | XFEAT | Thống nhất chéo tính năng | đã quét | 9b5e783784098a767d8299f4a21e994cfae745b3 | 2026-12-05 | InMemoryStore và SqliteStore lệch ở chuỗi không mã hóa UTF-8 được |
+| 13 | HAR | Harness & quy trình agent | đã quét | 9b5e783784098a767d8299f4a21e994cfae745b3 | 2026-12-05 | `doctor` 0 lỗi, 1 cảnh báo sandbox |
 
 ## Phát hiện
 
@@ -115,6 +115,9 @@
 | AUD-CODE-060 | 🟢 | đã sửa | Số và từ chỉ số lượng viết dạng khác (⑤⓪, ５０, `twenty`, `hai mươi`) lọt kiểm số; giá viết `①⑨⑨.⓪⓪⓪đ` lọt kiểm giá | đo được: reviewer ở `a3ecc63` và chạy lại, `_unbacked_numbers('giảm ⑤⓪%', …)` ra `False` | `PYTHONPATH=src python3 -m unittest tests.test_validator tests.test_pipeline tests.test_eval tests.test_review_hardening` | Gấp NFKC câu trả lời và nguồn trước khi đọc số và giá; thêm `twenty` đến `ninety`, `eleven`, `twelve`; `test_digits_and_quantity_words_in_other_spellings_are_still_caught` (#65) |
 | AUD-CODE-061 | 🟢 | đã sửa | `must_contain` hay `must_not_contain` chỉ gồm dấu câu (`?`, `!`) thành chuỗi rỗng nên khớp mọi câu trả lời, điểm eval sai (hồi quy của AUD-CODE-055) | đo được: reviewer ở `a3ecc63` và chạy lại, `must_not_contain '!'` ra `forbidden_phrase` cho mọi câu | `PYTHONPATH=src python3 -m unittest tests.test_validator tests.test_pipeline tests.test_eval tests.test_review_hardening` | `EvalCase` từ chối cụm từ không còn chữ hay số sau khi gấp; `PunctuationOnlyPhraseTests` (#65) |
 | AUD-CODE-062 | 🟢 | đã sửa | Bị ngắt ngay sau khi `os.replace` hoàn tất lúc khôi phục thì nhật ký cũ đã cất bị đặt lại cạnh cơ sở dữ liệu vừa khôi phục (cửa sổ hẹp, hồi quy của AUD-CODE-033) | đo được: reviewer ở `a3ecc63` và chạy lại bằng `os.replace` giả ngắt sau khi đổi thật | `PYTHONPATH=src python3 -m unittest tests.test_validator tests.test_pipeline tests.test_eval tests.test_review_hardening` | Nếu tệp tạm đã biến mất thì hoán đổi đã xong: xoá nhật ký cất thay vì đặt lại; `test_an_interrupt_right_after_the_swap_does_not_bring_the_old_log_back` (#65) |
+| AUD-CODE-063 | 🟢 | chấp nhận | `ingest` gọi `add_job` cho mọi sự kiện trước đó nên mỗi lần nhận tốn O(n) câu lệnh SQL (bội hai theo độ dài cuộc trò chuyện) | đo được: rà delta, `workflow.py:145-150`; 500 sự kiện 2,3 ms, 3000 sự kiện 41 ms mỗi lần nhận (cũ 0,9 và 8,7 ms) |  | Chỉ chậm với cuộc trò chuyện hàng nghìn sự kiện, vẫn mili giây; đúng thứ tự tới quan trọng hơn. Muốn nhanh phải thêm thao tác Store trả sự kiện chưa có job (đổi giao thức) · D-022 · chủ: chủ dự án · hạn: 2027-03-01 |
+| AUD-CODE-064 | 🟢 | bác bỏ | Bộ khớp chủ đề chuyển người nay khớp mã sản phẩm dính số như `12cvv3`, `OTP3000`, `123otps` | đo được: rà delta, `validator.py:26-33` |  | Đúng ý thiết kế của T-310: chủ đề an toàn dính chữ hoặc số vẫn phải chuyển người; chỉ chuyển nhiều hơn, không bao giờ ít hơn; câu thường ("Toà án nhân dân", "cao 1m70", "ship COD thanh toán") không khớp mới · D-022 |
+| AUD-CODE-065 | 🟢 | chấp nhận | Sự kiện cũ nhận bằng `receive` trần được cấp job khi có sự kiện sau vào `ingest`, và chuyển người nếu nó chứa chủ đề nhạy cảm dù đã bị thay thế | đo được: rà delta, `workflow.py:145`, `pipeline.py:267-272` |  | Đường sản xuất chỉ dùng `ingest` (chỉ `demo` gọi `receive` trần); lệch về phía chuyển người, an toàn · D-022 · chủ: chủ dự án · hạn: 2027-03-01 |
 | AUD-CODE-025 | 🟢 | đã sửa | Chủ đề payment chỉ quét tin khách, không quét câu trả lời của mô hình | đo được: reviewer-alt, `validator.py:114` | `PYTHONPATH=src python3 -m unittest tests.test_audit_green_batch_2` | Câu trả lời chạm chủ đề payment bị chuyển người (`reply_topic:payment`) (#56) |
 | AUD-CODE-026 | 🔴 | đã sửa | Không kiểm lại hiệu lực tri thức lúc duyệt và gửi: nháp trích giá cũ vẫn gửi được sau khi giá đổi | đo được: `tests/test_pipeline.py` `StaleSourceTests` (đỏ trước khi sửa: sender giả nhận 199.000đ sau revision 179.000đ) | `PYTHONPATH=src python3 -m unittest tests.test_pipeline.StaleSourceTests` | `SourceGuard` kiểm lại mọi nguồn trích ở `approve` và `send`; `dispatch_next` huỷ nháp và entry (`source_not_current`); `Pipeline` bắt buộc `Advisor` có guard. Kho tri thức vẫn trong bộ nhớ; tin khách chưa có job mới sau khi nháp bị huỷ, cần người trả lời (#56) |
 | AUD-CODE-027 | 🟢 | đã sửa | `evaluate` sập khi runner trả sai kiểu; tập case nhỏ cho holdout rỗng thì `evaluate_set` ném lỗi | đo được: reviewer-alt, `eval.py:185-227` | `PYTHONPATH=src python3 -m unittest tests.test_audit_green_batch_2` | `evaluate` gắn nhãn `runner_error` khi runner trả sai kiểu; `evaluate_set` báo 0/0 cho nửa rỗng (#56) |

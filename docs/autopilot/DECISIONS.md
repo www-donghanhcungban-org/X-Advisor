@@ -149,3 +149,10 @@
 - Chọn: Chấp nhận có hạn 2027-03-01, chủ dự án; ghi rõ lý do và điều kiện xem lại
 - Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: id chỉ cần tăng dần và không nơi nào so id giữa hai store; bỏ AUTOINCREMENT cần migration lược đồ và làm id có thể tái dùng sau khi xoá, rủi ro hơn lợi ích. local_only quyết ở registry từ cấu hình người vận hành (cùng gốc tin cậy với AUD-CFG-002 đã chấp nhận); adapter thật là mã ngoài lõi, buộc Protocol tự kiểm không thêm bảo đảm nào. Xem lại khi có adapter thật hoặc khi có nơi so id giữa store.
 - Đường lùi: Mở lại hai dòng sổ về trạng thái mở và làm theo phương án 1
+
+### D-022 · 2026-12-05T19:20:00+00:00 · AUD-CODE-063/064/065 (rà delta T-310..T-312): sửa, chấp nhận hay bác bỏ
+
+- Phương án: (1) Sửa cả ba: thêm thao tác Store trả sự kiện chưa có job, bỏ nhánh khớp dính số, bỏ job của sự kiện cũ · (2) Chấp nhận 063 và 065 có hạn 2027-03-01, bác bỏ 064 vì đúng thiết kế
+- Chọn: (2)
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: 064 là hành vi mong muốn (chuyển người nhiều hơn, không ít hơn); 065 lệch về phía chuyển người và chỉ `demo` gọi `receive` trần; 063 chỉ chậm với cuộc trò chuyện hàng nghìn sự kiện (41 ms ở 3000) và muốn nhanh phải đổi giao thức Store, rủi ro hơn lợi ích.
+- Đường lùi: Mở lại dòng sổ và làm phương án 1 (063 cần thao tác Store mới và test song song hai store)
