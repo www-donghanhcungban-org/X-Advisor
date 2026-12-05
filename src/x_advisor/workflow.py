@@ -151,11 +151,14 @@ class Advisor:
         *,
         expected_conversation_version: int,
         provenance: Provenance | None = None,
+        only_if_none_pending: bool = False,
     ) -> Draft:
         """Attach generated text only to the snapshot it was generated from.
 
         ``provenance`` is audit data; when given, its tenant must be the
         conversation's tenant so another tenant's output cannot be attached.
+        ``only_if_none_pending`` refuses with ``already_drafted`` when a draft of this conversation
+        version is still pending, in the same transaction, so two workers cannot both draft one message.
         """
         require_clean_text(content, "content")
         require_version(expected_conversation_version, "expected_conversation_version")
@@ -166,6 +169,10 @@ class Advisor:
                 raise PolicyViolation("stale_conversation")
             if conversation.human_owned:
                 raise PolicyViolation("human_owned")
+            if only_if_none_pending and any(
+                d.conversation_version == conversation.version for d in self._store.pending_drafts(key)
+            ):
+                raise PolicyViolation("already_drafted")
             if provenance is not None and provenance.tenant_id != key.tenant_id:
                 raise PolicyViolation("provenance_tenant_mismatch")
             draft_id = self._id_factory()
