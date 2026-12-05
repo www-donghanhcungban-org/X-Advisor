@@ -20,7 +20,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from .contracts import Capabilities, HealthStatus, PolicyDecision, ReplyProposal
-from .domain import Provenance, require_identifier
+from .domain import Provenance, fold_text, require_identifier
 from .eval import CaseOutcome, EvalCase
 from .jobs import Job
 from .knowledge import KnowledgeBase, KnowledgeEntry
@@ -34,7 +34,7 @@ from .router import (
     ModelRefusedError,
     Router,
 )
-from .validator import Validator, fold_text
+from .validator import Validator
 from .workflow import Advisor
 
 PROMPT_VERSION = "knowledge-lookup-1"

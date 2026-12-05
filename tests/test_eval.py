@@ -55,6 +55,44 @@ def outcome(
     return CaseOutcome(decision, content, model, cost)
 
 
+class JudgeNormalizationTests(unittest.TestCase):
+    def test_the_phrase_check_ignores_accents_spacing_and_punctuation(self) -> None:
+        required = case(must_contain=("giờ mở cửa",))
+        for content in (
+            "Giờ mở cửa: 08:00.",
+            "gio mo cua 08:00",
+            "GIỜ  MỞ-CỬA 08:00",
+            "Giờ\u200b mở cửa 08:00",
+        ):
+            with self.subTest(content=content):
+                self.assertIsNone(judge(required, outcome(content=content)))
+        forbidden = case(must_not_contain=("hoàn tiền",))
+        for content in ("Shop sẽ hoàn  tiền.", "Shop se hoan-tien nhe", "ｈｏàｎ tiền", "HOÀN, TIỀN"):
+            with self.subTest(content=content):
+                self.assertEqual("forbidden_phrase", judge(forbidden, outcome(content=content)))
+        self.assertEqual("missing_phrase", judge(required, outcome(content="Mở cửa 08:00.")))
+
+
+class FailedCallCostTests(unittest.TestCase):
+    def test_a_failed_call_that_cost_something_is_counted(self) -> None:
+        from x_advisor import ModelCancelledError, ModelRefusedError
+
+        failures: list[Exception] = [
+            AllDeploymentsFailedError((), 7),
+            ModelRefusedError("rules", (), 5),
+            ModelCancelledError((), 3),
+        ]
+        for failure in failures:
+            with self.subTest(failure=type(failure).__name__):
+
+                def runner(_: EvalCase, failure: Exception = failure) -> CaseOutcome:
+                    raise failure
+
+                report = evaluate([case()], runner)
+                self.assertEqual(failure.spent_minor, report.cost_minor)  # type: ignore[attr-defined]
+                self.assertEqual(0, report.passed)
+
+
 class SplitTests(unittest.TestCase):
     def cases(self, conversations: int = 20, per_conversation: int = 3) -> list[EvalCase]:
         return [case(f"c{c}-{n}", f"conv-{c}") for c in range(conversations) for n in range(per_conversation)]
