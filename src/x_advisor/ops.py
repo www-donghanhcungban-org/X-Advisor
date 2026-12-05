@@ -20,6 +20,7 @@ import contextlib
 import os
 import re
 import sqlite3
+import stat
 from collections import deque
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -35,7 +36,9 @@ MAX_FIELD_CHARS = 500
 DAY_MS = 86_400_000
 _SECRET_NAME = re.compile(
     r"secret|token|passw|pwd|authorization|bearer|api[_-]?key|access[_-]?key|private|credential|passphrase"
-    r"|cookie|session[_-]?(?:key|secret|token|cookie)|signature|(?:^|[_-])(?:otp|pin|jwt)(?:$|[_-])|(?:^|[_-])key$",
+    r"|cookie|session[_-]?(?:key|secret|token|cookie)|signature|(?:^|[_-])key$|signing[_-]?key"
+    r"|(?:^|[_-])(?:otp|pin|jwt|auth|pass|passcode|pw|creds?|hmac|sig|dsn|totp|cvv|ssn|seed|salt)(?:$|[_-])"
+    r"|webhook[_-]?url|connection[_-]?string|card[_-]?number",
     re.IGNORECASE,
 )
 # Identifiers that end in "key" or start with "session" but are not secrets.
@@ -58,8 +61,16 @@ class OpsEvent:
 class OpsLog:
     """A bounded in-memory event log. It is data for operators; it holds no secret by construction."""
 
-    def __init__(self, capacity: int = 1000) -> None:
-        self._events: deque[OpsEvent] = deque(maxlen=_whole(capacity, "capacity", minimum=1))
+    # Events that anyone who can reach the console can produce at will. They live in their own small ring so a
+    # flood of them can never push approvals and edits out of the main one.
+    VOLATILE_KINDS = frozenset({"console.auth_failed"})
+
+    def __init__(self, capacity: int = 1000, *, volatile_capacity: int = 100) -> None:
+        self._events: deque[tuple[int, OpsEvent]] = deque(maxlen=_whole(capacity, "capacity", minimum=1))
+        self._volatile: deque[tuple[int, OpsEvent]] = deque(
+            maxlen=_whole(volatile_capacity, "volatile_capacity", minimum=1)
+        )
+        self._sequence = 0
 
     def record(self, kind: str, *, at_ms: int, **fields: str | int | bool) -> None:
         require_identifier(kind, "kind")
@@ -71,10 +82,13 @@ class OpsLog:
                 raise ValueError(f"field {name!r} must be a string, an integer or a boolean")
             if isinstance(value, str) and len(value) > MAX_FIELD_CHARS:
                 raise ValueError(f"field {name!r} is longer than {MAX_FIELD_CHARS} characters")
-        self._events.append(OpsEvent(at_ms, kind, dict(fields)))
+        self._sequence += 1
+        ring = self._volatile if kind in self.VOLATILE_KINDS else self._events
+        ring.append((self._sequence, OpsEvent(at_ms, kind, dict(fields))))
 
     def events(self, kind: str | None = None) -> tuple[OpsEvent, ...]:
-        return tuple(event for event in self._events if kind is None or event.kind == kind)
+        merged = sorted([*self._events, *self._volatile], key=lambda item: item[0])
+        return tuple(event for _, event in merged if kind is None or event.kind == kind)
 
 
 @dataclass(frozen=True, slots=True)
@@ -286,6 +300,9 @@ def _verify(path: Path) -> None:
 
 def _copy(source: Path, destination: Path) -> None:
     """Copy through SQLite's backup API, which is consistent even while the source is being written."""
+    # Create the file private to its owner first: SQLite would otherwise use the umask, and a database
+    # holds customer conversations. An existing file is never reused here.
+    os.close(os.open(destination, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
     reader = _read_only(source)
     writer = sqlite3.connect(destination)
     try:
@@ -349,6 +366,8 @@ def restore_database(backup: str | Path, target: str | Path, *, replace: bool = 
             Advisor(store).hold_after_restore()
         finally:
             store.close()
+        if tgt.exists():
+            os.chmod(temporary, stat.S_IMODE(tgt.stat().st_mode))  # keep the mode the operator chose
         # A leftover log must not be replayed into the copy, but it may hold the only copy of recent
         # commits: set it aside and put it back if the swap fails, delete it only once the swap is done.
         aside = [(Path(f"{tgt}{s}"), Path(f"{tgt}{s}.replaced")) for s in ("-wal", "-shm", "-journal")]
@@ -359,7 +378,8 @@ def restore_database(backup: str | Path, target: str | Path, *, replace: bool = 
                     os.replace(original, parked)
                     moved.append((original, parked))
             os.replace(temporary, tgt)
-        except OSError:
+        except BaseException:
+            # Also an interrupt: the parked log may hold the only copy of recent commits.
             for original, parked in moved:
                 os.replace(parked, original)
             raise

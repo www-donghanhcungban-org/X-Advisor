@@ -307,7 +307,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         output = run_pipeline_demo() if args.pipeline else run_demo(args.config, args.db)
     except (ValueError, LookupError, OSError, RuntimeError, sqlite3.Error) as exc:
         parser.exit(2, f"Demo could not run: {exc}\n")
-    print(json.dumps(output, ensure_ascii=False, indent=2))
+    try:
+        print(json.dumps(output, ensure_ascii=False, indent=2))
+    except UnicodeEncodeError:
+        # A terminal that cannot show Vietnamese (for example cp1252) still gets the whole result, escaped.
+        print(json.dumps(output, ensure_ascii=True, indent=2))
     return 0
 
 
