@@ -614,9 +614,10 @@ class Advisor:
 
         Only an operator with channel evidence should call this, and an
         authenticated UI must establish ``operator_id`` in production. Confirming
-        ``SENT`` requires the provider message ID (kept from a late receipt, which a different typed ID
-        is refused as ``provider_message_id_mismatch``); a repeated reconciliation keeps the earlier
-        ones in ``Draft.earlier_resolutions``. ``NOT_SENT`` releases the
+        ``NOT_SENT`` is refused as ``provider_receipt_exists`` once the draft holds a provider
+        message ID from a late receipt. ``SENT`` requires the provider message ID (kept from a late
+        receipt; a different typed ID is refused as ``provider_message_id_mismatch``); a repeated
+        reconciliation keeps the earlier ones in ``Draft.earlier_resolutions``. ``NOT_SENT`` releases the
         conversation hold but does not revive the draft, so a new draft is needed.
         ``expected_recipient`` must equal the draft's recipient, as for ``approve``
         and ``send``, so one conversation's operator cannot release another's hold.
@@ -634,6 +635,10 @@ class Advisor:
             if draft.state not in (DraftState.DELIVERY_UNKNOWN, DraftState.SENDING):
                 raise PolicyViolation("delivery_not_unresolved")
             resolution = DeliveryResolution(outcome, operator_id, evidence)
+            if outcome is DeliveryOutcome.NOT_SENT and draft.provider_message_id:
+                # The provider's own receipt says it accepted the message; only a SENT confirmation fits it,
+                # otherwise a replacement draft could reach the customer a second time.
+                raise PolicyViolation("provider_receipt_exists")
             earlier = draft.earlier_resolutions + ((draft.resolution,) if draft.resolution else ())
             if outcome is DeliveryOutcome.SENT:
                 if draft.provider_message_id and provider_message_id not in (None, draft.provider_message_id):
