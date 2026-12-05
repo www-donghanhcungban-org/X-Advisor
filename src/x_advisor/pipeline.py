@@ -138,6 +138,9 @@ class Pipeline:
         data_class: DataClass = DataClass.INTERNAL,
         local_only: bool = False,
     ) -> None:
+        if not advisor.has_source_guard:
+            # Without it a draft that cites a price can still be approved and sent after the price changed.
+            raise ValueError("Pipeline needs an Advisor built with a SourceGuard (AUD-CODE-026)")
         self._data_class = data_class
         self._local_only = local_only
         self._advisor = advisor

@@ -145,7 +145,7 @@ class EvalReport:
     @property
     def pass_basis_points(self) -> int:
         """Pass rate in hundredths of a percent, as an integer (no floating point)."""
-        return self.passed * 10_000 // self.total
+        return self.passed * 10_000 // self.total if self.total else 0
 
     def as_dict(self) -> dict[str, Any]:
         def group(stats: Mapping[str, GroupStats]) -> dict[str, dict[str, int]]:
@@ -184,7 +184,7 @@ def _failed(label: str) -> CaseOutcome:
 
 def _run(case: EvalCase, runner: Callable[[EvalCase], CaseOutcome]) -> CaseOutcome:
     try:
-        return runner(case)
+        outcome = runner(case)
     except ModelCallError as exc:
         return _failed(f"model_error:{exc.kind.value}")
     except AllDeploymentsFailedError:
@@ -198,6 +198,8 @@ def _run(case: EvalCase, runner: Callable[[EvalCase], CaseOutcome]) -> CaseOutco
     # BLE001: có chủ ý; lỗi lạ của runner chỉ để lại nhãn cố định, không để lộ nội dung lỗi.
     except Exception:  # noqa: BLE001
         return _failed("runner_error")
+    # A runner that returns the wrong type is a runner fault, not a crash of the whole evaluation.
+    return outcome if isinstance(outcome, CaseOutcome) else _failed("runner_error")
 
 
 def evaluate(cases: Iterable[EvalCase], runner: Callable[[EvalCase], CaseOutcome]) -> EvalReport:
@@ -205,6 +207,10 @@ def evaluate(cases: Iterable[EvalCase], runner: Callable[[EvalCase], CaseOutcome
     ordered = list(cases)
     if not ordered:
         raise ValueError("there are no cases to evaluate")
+    return _evaluate(ordered, runner)
+
+
+def _evaluate(ordered: list[EvalCase], runner: Callable[[EvalCase], CaseOutcome]) -> EvalReport:
     by_model: dict[str, list[int]] = {}
     by_intent: dict[str, list[int]] = {}
     by_error: dict[str, int] = {}
@@ -229,7 +235,11 @@ def evaluate(cases: Iterable[EvalCase], runner: Callable[[EvalCase], CaseOutcome
 
 def evaluate_set(evalset: EvalSet, runner: Callable[[EvalCase], CaseOutcome]) -> dict[str, EvalReport]:
     """Evaluate development and holdout separately; the holdout number is the one to trust."""
-    return {"dev": evaluate(evalset.dev, runner), "holdout": evaluate(evalset.holdout, runner)}
+    empty = EvalReport(0, 0, 0, {}, {})  # a small set may leave one side empty; report it as 0 of 0
+    return {
+        "dev": _evaluate(list(evalset.dev), runner) if evalset.dev else empty,
+        "holdout": _evaluate(list(evalset.holdout), runner) if evalset.holdout else empty,
+    }
 
 
 _CASE_FIELDS = {f for f in EvalCase.__dataclass_fields__}

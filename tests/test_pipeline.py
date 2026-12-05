@@ -14,6 +14,7 @@ from x_advisor import (
     Advisor,
     BudgetTracker,
     ConversationKey,
+    Draft,
     DraftState,
     InMemoryStore,
     JobState,
@@ -22,6 +23,7 @@ from x_advisor import (
     OpsLog,
     OutboxState,
     PolicyViolation,
+    SourceGuard,
     evaluate,
     load_cases,
     trace_draft,
@@ -119,9 +121,10 @@ class PipelineCase(unittest.TestCase):
 
     def setUp(self) -> None:
         self.store = InMemoryStore()
-        self.advisor = Advisor(self.store)
-        self.advisor.set_kill_switch(False)
         self.knowledge = knowledge()
+        self.now = NOW
+        self.advisor = Advisor(self.store, source_guard=SourceGuard(self.knowledge, lambda: self.now))
+        self.advisor.set_kill_switch(False)
         self.log = OpsLog()
         self.adapter = self.adapter_factory()
         self.pipeline = self.build_pipeline()
@@ -221,6 +224,108 @@ class FlowTests(PipelineCase):
         self.assertEqual("drafted", self.step().outcome)
         self.assertEqual("idle", self.step().outcome)
         self.assertEqual(1, len(self.advisor.pending_drafts(self.key())))
+
+
+class StaleSourceTests(PipelineCase):
+    """AUD-CODE-026: a draft that cites a price must not be approved or sent after the price changed."""
+
+    def new_price(self, price_minor: int = 179_000, *, valid_from: int | None = None) -> None:
+        self.knowledge.add(
+            KnowledgeEntry(
+                "tenant-a",
+                "sku-1",
+                EntryKind.PRODUCT,
+                2,
+                "Áo thun cotton",
+                "Áo thun cotton 100%.",
+                self.now if valid_from is None else valid_from,
+                "owner-1",
+                price_minor=price_minor,
+                currency="VND",
+            )
+        )
+
+    def price_draft(self) -> Draft:
+        self.say("Áo thun cotton giá bao nhiêu?")
+        self.step()
+        (draft,) = self.advisor.pending_drafts(self.key())
+        self.assertIn("199.000đ", draft.content)
+        return draft
+
+    def test_a_price_change_before_approval_blocks_the_approval(self) -> None:
+        draft = self.price_draft()
+        self.new_price()
+        with self.assertRaisesRegex(PolicyViolation, "source_not_current"):
+            self.advisor.approve_and_enqueue(
+                draft.draft_id, "operator-1", expected_revision=1, expected_recipient=self.key()
+            )
+        self.assertEqual((), self.store.list_outbox(OutboxState.QUEUED))
+        self.assertEqual([], self.channel.sent)
+
+    def test_a_price_change_between_approval_and_send_is_not_sent(self) -> None:
+        draft = self.price_draft()
+        self.advisor.approve_and_enqueue(
+            draft.draft_id, "operator-1", expected_revision=1, expected_recipient=self.key()
+        )
+        self.new_price()
+        result = self.advisor.dispatch_next(self.channel, owner="sender-1", now_ms=self.now)
+        self.assertEqual("cancelled", result.outcome)
+        self.assertEqual([], self.channel.sent)
+        stored = self.advisor.get_draft(draft.draft_id)
+        self.assertEqual((DraftState.CANCELLED, "source_not_current"), (stored.state, stored.failure_reason))
+        (entry,) = self.advisor.outbox_entries(draft.draft_id)
+        self.assertEqual("source_not_current", entry.note)
+
+    def test_a_revision_that_is_not_yet_valid_does_not_block_the_send(self) -> None:
+        draft = self.price_draft()
+        self.new_price(valid_from=self.now + 10_000)
+        self.advisor.approve_and_enqueue(
+            draft.draft_id, "operator-1", expected_revision=1, expected_recipient=self.key()
+        )
+        self.assertEqual("sent", self.advisor.dispatch_next(self.channel, owner="s", now_ms=self.now).outcome)
+        self.assertIn("199.000đ", self.channel.sent[0].content)
+
+    def test_an_expired_source_blocks_the_send(self) -> None:
+        self.say("Giờ mở cửa?")
+        self.step()
+        (draft,) = self.advisor.pending_drafts(self.key())
+        self.advisor.approve_and_enqueue(
+            draft.draft_id, "operator-1", expected_revision=1, expected_recipient=self.key()
+        )
+        self.knowledge.add(
+            KnowledgeEntry(
+                "tenant-a",
+                "hours",
+                EntryKind.FAQ,
+                2,
+                "Giờ mở cửa",
+                "Cửa hàng mở cửa 09:00–18:00.",
+                self.now,
+                "o",
+            )
+        )
+        self.assertEqual(
+            "cancelled", self.advisor.dispatch_next(self.channel, owner="s", now_ms=self.now).outcome
+        )
+        self.assertEqual([], self.channel.sent)
+
+    def test_cancel_stale_drafts_leaves_current_and_source_free_drafts_alone(self) -> None:
+        self.say("Giờ mở cửa?", chat="chat-a", message="a1")
+        self.say("Shop có bán quần jean xanh không?", chat="chat-b", message="b1")
+        self.step()
+        self.step()
+        self.assertEqual((), self.advisor.cancel_stale_drafts())
+        self.assertEqual(2, len(self.advisor.pending_drafts(None)))
+
+    def test_a_pipeline_refuses_an_advisor_without_a_source_guard(self) -> None:
+        with self.assertRaisesRegex(ValueError, "SourceGuard"):
+            Pipeline(
+                Advisor(InMemoryStore()),
+                self.knowledge,
+                Validator(self.knowledge),
+                Router(registry(), {"rules": self.adapter}),
+                registry=registry(),
+            )
 
 
 class HandoffTests(PipelineCase):

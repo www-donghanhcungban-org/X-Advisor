@@ -210,6 +210,12 @@ def _refuse_foreign_database(conn: sqlite3.Connection) -> None:
         names = {
             row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'")
         }
+        tables = {
+            row[0]
+            for row in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
+            )
+        }
     finally:
         conn.execute("ROLLBACK")
     if version == 0 and names - {"schema_migrations"}:
@@ -218,7 +224,7 @@ def _refuse_foreign_database(conn: sqlite3.Connection) -> None:
         raise SchemaTooNewError(f"database schema {version} is newer than supported {LATEST_VERSION}")
     if version < 0:
         raise MigrationError("database has a negative schema version; it is not an X-Advisor database")
-    if version >= 1 and not names >= expected_tables(version):
+    if version >= 1 and not tables >= expected_tables(version):
         raise MigrationError("database claims a schema version but lacks the X-Advisor tables")
 
 

@@ -15,12 +15,12 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from enum import Enum
 from typing import Any
 
-from .domain import normalize_text, require_clean_text, require_identifier
+from .domain import Draft, normalize_text, require_clean_text, require_identifier
 
 
 class KnowledgeError(ValueError):
@@ -225,3 +225,28 @@ class KnowledgeBase:
                 raise KnowledgeError("kind must be one of product, faq, policy") from None
             base.add(KnowledgeEntry(**values))
         return base
+
+
+class SourceGuard:
+    """Re-checks, at approval and at send, that every source a draft cites is still the revision that applies.
+
+    A draft records the revisions it was written from. Between drafting and sending a price can change,
+    so the workflow asks this guard again with a clock the caller controls; a draft whose citations no
+    longer resolve must not reach the customer. A draft without provenance cites nothing and passes.
+    """
+
+    def __init__(self, knowledge: KnowledgeBase, clock_ms: Callable[[], int]) -> None:
+        if not callable(clock_ms):
+            raise TypeError("clock_ms must be callable")
+        self.knowledge = knowledge
+        self._clock_ms = clock_ms
+
+    def is_current(self, draft: Draft) -> bool:
+        provenance = draft.provenance
+        if provenance is None or not provenance.source_refs:
+            return True
+        now_ms = self._clock_ms()
+        return all(
+            self.knowledge.resolve(provenance.tenant_id, ref, now_ms) is not None
+            for ref in provenance.source_refs
+        )

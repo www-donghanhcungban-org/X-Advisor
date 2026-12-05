@@ -180,6 +180,8 @@ def migrate(
     # Foreign keys cannot be toggled inside a transaction, so set them first.
     conn.execute("PRAGMA foreign_keys = ON")
     version = current_version(conn)
+    if version < 0:
+        raise MigrationError(f"database schema version {version} is negative")
     if version > latest:
         raise SchemaTooNewError(f"database schema {version} is newer than supported {latest}")
     if version == goal:
@@ -190,6 +192,8 @@ def migrate(
         conn.execute("BEGIN IMMEDIATE")
         try:
             version = current_version(conn)
+            if version < 0:
+                raise MigrationError(f"database schema version {version} is negative")
             if version > latest:
                 raise SchemaTooNewError(f"database schema {version} is newer than supported {latest}")
             if version == goal:

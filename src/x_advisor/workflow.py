@@ -35,6 +35,7 @@ from .domain import (
     require_version,
 )
 from .jobs import MAX_ATTEMPTS_EXCEEDED, Job
+from .knowledge import SourceGuard
 from .outbox import DispatchResult, OutboxEntry, OutboxState
 from .policy import PolicyViolation, validate_send
 from .store import InMemoryStore, Store, event_identity
@@ -47,9 +48,37 @@ class EventConflictError(ValueError):
 
 
 class Advisor:
-    def __init__(self, store: Store, *, id_factory: Callable[[], str] | None = None) -> None:
+    def __init__(
+        self,
+        store: Store,
+        *,
+        id_factory: Callable[[], str] | None = None,
+        source_guard: SourceGuard | None = None,
+    ) -> None:
         self._store = store
         self._id_factory = id_factory or (lambda: uuid4().hex)
+        self._source_guard = source_guard
+
+    @property
+    def has_source_guard(self) -> bool:
+        return self._source_guard is not None
+
+    def cancel_stale_drafts(self) -> tuple[Draft, ...]:
+        """Cancel unsent drafts whose cited knowledge is no longer current (``source_not_current``).
+
+        Nothing is sent for them; an operator or a new draft must answer the customer instead.
+        """
+        cancelled = []
+        with self._store.transaction():
+            for draft in self._store.pending_drafts(None):
+                if not self._sources_current(draft):
+                    stale = replace(draft, state=DraftState.CANCELLED, failure_reason="source_not_current")
+                    self._store.put_draft(stale)
+                    cancelled.append(stale)
+        return tuple(cancelled)
+
+    def _sources_current(self, draft: Draft) -> bool:
+        return self._source_guard is None or self._source_guard.is_current(draft)
 
     def get_conversation(self, key: ConversationKey) -> Conversation:
         conversation = self._store.get_conversation(key)
@@ -328,6 +357,10 @@ class Advisor:
                         return DispatchResult("paused", entry, draft)
                     if code == "delivery_resolved_during_send":
                         settled = (OutboxState.HELD, code)
+                    elif code == "source_not_current":
+                        self.cancel_stale_drafts()
+                        draft = self._store.get_draft(entry.draft_id) or draft
+                        settled = (OutboxState.CANCELLED, code)
                     else:
                         # The draft changed after it was read; record what is true now, not the stale read.
                         fresh = self._store.get_draft(entry.draft_id) or draft
@@ -584,6 +617,8 @@ class Advisor:
         expected_recipient: ConversationKey,
         check_kill_switch: bool = True,
     ) -> None:
+        if not self._sources_current(draft):
+            raise PolicyViolation("source_not_current")
         validate_send(
             draft,
             self.get_conversation(draft.key),
@@ -603,5 +638,7 @@ class Advisor:
 class InMemoryAdvisor(Advisor):
     """Single-process, non-durable reference; see ``Advisor`` for the rules."""
 
-    def __init__(self, *, id_factory: Callable[[], str] | None = None) -> None:
-        super().__init__(InMemoryStore(), id_factory=id_factory)
+    def __init__(
+        self, *, id_factory: Callable[[], str] | None = None, source_guard: SourceGuard | None = None
+    ) -> None:
+        super().__init__(InMemoryStore(), id_factory=id_factory, source_guard=source_guard)

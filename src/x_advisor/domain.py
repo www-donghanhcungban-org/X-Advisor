@@ -17,6 +17,17 @@ def require_text(value: str, field: str) -> None:
         raise ValueError(f"{field} must be a non-empty string")
 
 
+# Letters that render as blank: Hangul fillers, Braille blank.
+_INVISIBLE_FILLERS = frozenset("\u115f\u1160\u3164\uffa0\u2800")
+
+
+def _require_encodable(value: str, field: str) -> None:
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError:
+        raise ValueError(f"{field} must be valid Unicode text (no lone surrogates)") from None
+
+
 def require_clean_text(value: str, field: str) -> None:
     """Reject text no store can hold or no person can read: blank, NUL, or not valid UTF-8.
 
@@ -24,14 +35,16 @@ def require_clean_text(value: str, field: str) -> None:
     Call this where text enters the workflow, never when reading a stored record back.
     """
     require_text(value, field)
-    try:
-        value.encode("utf-8")
-    except UnicodeEncodeError:
-        raise ValueError(f"{field} must be valid Unicode text (no lone surrogates)") from None
-    if "\x00" in value:
-        raise ValueError(f"{field} must not contain NUL")
-    # Cf = format, M* = combining marks (alone they render nothing), plus whitespace.
-    if all(unicodedata.category(ch) in ("Cf", "Mn", "Me", "Mc") or ch.isspace() for ch in value):
+    _require_encodable(value, field)
+    # Cc = control: NUL and the like corrupt stores and logs; only tab, LF and CR are text.
+    for ch in value:
+        if unicodedata.category(ch) == "Cc" and ch not in "\t\n\r":
+            raise ValueError(f"{field} must not contain control characters")
+    # Cf = format, M* = combining marks (alone they render nothing), whitespace, blank-looking fillers.
+    if all(
+        unicodedata.category(ch) in ("Cf", "Mn", "Me", "Mc") or ch.isspace() or ch in _INVISIBLE_FILLERS
+        for ch in value
+    ):
         raise ValueError(f"{field} must be a non-empty string")
 
 
@@ -42,11 +55,15 @@ def require_version(value: int, field: str) -> None:
 
 
 def normalize_text(value: str) -> str:
-    """NFC only (composed Vietnamese letters). Never NFKC, which also folds ligatures and width variants.
+    """NFC only (composed Vietnamese letters) and LF line ends.
+
+    Never NFKC, which also folds ligatures and width variants.
 
     NFC still rewrites singleton canonical equivalents (for example U+2126 OHM SIGN becomes U+03A9).
+    CRLF and lone CR become LF: a browser textarea does the same, so a draft with CRLF could never be
+    approved as shown (AUD-CODE-015).
     """
-    return unicodedata.normalize("NFC", value)
+    return unicodedata.normalize("NFC", value).replace("\r\n", "\n").replace("\r", "\n")
 
 
 def require_identifier(value: str, field: str) -> None:
@@ -92,6 +109,10 @@ class InboundEvent:
     def __post_init__(self) -> None:
         require_identifier(self.event_id, "event_id")
         require_text(self.text, "text")
+        # Customer text is read back from storage through this constructor, so only what no store can
+        # hold is refused here (AUD-CODE-012); the stricter clean-text rules are for operator input.
+        for name in ("event_id", "text"):
+            _require_encodable(getattr(self, name), name)
         # Normalize at the boundary so NFD and NFC spellings of the same words are one value.
         object.__setattr__(self, "text", normalize_text(self.text))
 
@@ -198,7 +219,7 @@ class SendReceipt:
     provider_message_id: str
 
     def __post_init__(self) -> None:
-        require_text(self.provider_message_id, "provider_message_id")
+        require_clean_text(self.provider_message_id, "provider_message_id")
 
 
 class DeliveryUncertainError(Exception):

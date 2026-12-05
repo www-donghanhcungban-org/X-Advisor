@@ -43,7 +43,7 @@ from .eval import (
     split_cases,
 )
 from .jobs import Job, JobState
-from .knowledge import EntryKind, KnowledgeBase, KnowledgeEntry, KnowledgeError
+from .knowledge import EntryKind, KnowledgeBase, KnowledgeEntry, KnowledgeError, SourceGuard
 from .migrations import MigrationError, SchemaTooNewError
 from .ops import (
     AuthFailureMonitor,
@@ -143,6 +143,7 @@ __all__ = [
     "KnowledgeBase",
     "KnowledgeEntry",
     "KnowledgeError",
+    "SourceGuard",
     "OutboundMessage",
     "PolicyViolation",
     "Provenance",
