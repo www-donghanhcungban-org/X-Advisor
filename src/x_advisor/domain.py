@@ -1,5 +1,6 @@
 """Immutable reference records; these are not a durable database schema."""
 
+import re
 import unicodedata
 from dataclasses import dataclass
 from enum import Enum
@@ -52,6 +53,24 @@ def require_version(value: int, field: str) -> None:
     """Versions are plain integers; ``True`` equals 1 but is a different intent."""
     if type(value) is not int:
         raise ValueError(f"{field} must be an integer")
+
+
+def fold_text(text: str) -> str:
+    """Lowercase, drop diacritics and map đ to d, so topic phrases match with or without accents.
+
+    Full-width and other compatibility forms fold to plain letters (NFKC), and format characters such as
+    zero-width spaces and soft hyphens are dropped, so a word cannot be hidden by what a reader never sees
+    (AUD-CODE-046). Only matching uses this; the text itself is never rewritten."""
+    compat = unicodedata.normalize("NFKC", text)
+    visible = "".join(ch for ch in compat if unicodedata.category(ch) != "Cf")
+    decomposed = unicodedata.normalize("NFD", visible.casefold())
+    stripped = "".join(ch for ch in decomposed if unicodedata.category(ch) != "Mn")
+    return stripped.replace("đ", "d")
+
+
+def squash_text(text: str) -> str:
+    """Folded text with every run of spaces, tabs, hyphens, underscores and punctuation as one space."""
+    return re.sub(r"[\W_]+", " ", fold_text(text)).strip()
 
 
 def normalize_text(value: str) -> str:

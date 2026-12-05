@@ -12,41 +12,19 @@ nothing a customer or a model writes can loosen the outcome.
 from __future__ import annotations
 
 import re
-import unicodedata
 from collections.abc import Mapping
 from dataclasses import dataclass
 from decimal import Decimal
 from types import MappingProxyType
 
 from .contracts import PolicyDecision, ProposedAction, ReplyProposal, decide_policy
-from .domain import require_identifier
+from .domain import fold_text, require_identifier, squash_text
 from .knowledge import EntryKind, KnowledgeBase, KnowledgeEntry
-
-
-def _fold(text: str) -> str:
-    """Lowercase, drop diacritics and map đ to d, so topic phrases match with or without accents.
-
-    Full-width and other compatibility forms fold to plain letters (NFKC), and format characters such as
-    zero-width spaces and soft hyphens are dropped, so a word cannot be hidden by what a reader never sees
-    (AUD-CODE-046). Only matching uses this; the text itself is never rewritten."""
-    compat = unicodedata.normalize("NFKC", text)
-    visible = "".join(ch for ch in compat if unicodedata.category(ch) != "Cf")
-    decomposed = unicodedata.normalize("NFD", visible.casefold())
-    stripped = "".join(ch for ch in decomposed if unicodedata.category(ch) != "Mn")
-    return stripped.replace("đ", "d")
-
-
-fold_text = _fold  # the same accent-insensitive folding, under a public name for retrieval
-
-
-def _squash(text: str) -> str:
-    """Folded text with every run of spaces, tabs, hyphens, underscores and punctuation as one space."""
-    return re.sub(r"[\W_]+", " ", _fold(text)).strip()
 
 
 def _phrase_pattern(phrase: str) -> str:
     """A pattern for a topic phrase that survives spacing and punctuation changes and plural endings."""
-    words = [re.escape(word) for word in _squash(phrase).split()]
+    words = [re.escape(word) for word in squash_text(phrase).split()]
     joined = r"\s".join(words)
     return rf"(?<!\w){joined}(?:s|es)?(?!\w)"
 
@@ -156,8 +134,10 @@ def _unbacked_numbers(reply: str, sources: str, backed_prices: set[int]) -> bool
     known |= {int(run) for price in backed_prices for run in _DIGIT_RUN.findall(str(price))}
     if any(int(run) not in known for run in _DIGIT_RUN.findall(rest)):
         return True
-    source_words = set(re.findall(r"\w+", _fold(sources)))
-    return any(word in _NUMBER_WORDS and word not in source_words for word in re.findall(r"\w+", _fold(rest)))
+    source_words = set(re.findall(r"\w+", fold_text(sources)))
+    return any(
+        word in _NUMBER_WORDS and word not in source_words for word in re.findall(r"\w+", fold_text(rest))
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -179,7 +159,7 @@ class Validator:
 
     def matched_topics(self, text: str) -> list[str]:
         """Mandatory-handoff topics ``text`` touches; spacing, punctuation and accents are ignored."""
-        squashed = _squash(text)
+        squashed = squash_text(text)
         return [name for name, patterns in self._topics if any(p.search(squashed) for p in patterns)]
 
     def validate(
