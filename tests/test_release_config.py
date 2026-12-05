@@ -14,6 +14,22 @@ def load(name: str) -> dict:
     return json.loads((ROOT / name).read_text(encoding="utf-8"))
 
 
+def trigger_keys(workflow: str) -> set[str]:
+    """The event names under the top-level ``on:`` block, whatever comments or inputs surround them."""
+    lines = workflow.splitlines()
+    start = next(i for i, line in enumerate(lines) if re.fullmatch(r"on:\s*(#.*)?", line))
+    keys: set[str] = set()
+    for line in lines[start + 1 :]:
+        if line.strip() == "" or line.lstrip().startswith("#"):
+            continue
+        if not line.startswith(" "):  # the next top-level key ends the block
+            break
+        found = re.fullmatch(r"  ([A-Za-z_]+):.*", line)
+        if found:
+            keys.add(found.group(1))
+    return keys
+
+
 class ReleaseConfigTests(unittest.TestCase):
     def test_manifest_version_matches_pyproject(self) -> None:
         project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
@@ -65,8 +81,27 @@ class ReleaseConfigTests(unittest.TestCase):
             self.assertRegex(ref, r"@[0-9a-f]{40}$")
         # On demand only: a release PR recreated after every push to main blocks `gh pr ready`
         # for later PRs (LOOP-STOP-031, D-012).
-        self.assertRegex(WORKFLOW, r"(?s)\non:\s+workflow_dispatch:\s*\n\s*\npermissions:")
+        self.assertEqual({"workflow_dispatch"}, trigger_keys(WORKFLOW))
         self.assertNotRegex(WORKFLOW, r"(?m)^\s+(push|pull_request|schedule)\b")
+
+    def test_trigger_check_ignores_comments_inputs_and_blank_lines(self) -> None:
+        tolerant = "\n".join(
+            [
+                "name: x",
+                "on:",
+                "  workflow_dispatch: # on demand",
+                "    inputs:",
+                "      dry:",
+                "        type: boolean",
+                "",
+                "# note",
+                "permissions:",
+                "  contents: write",
+            ]
+        )
+        self.assertEqual({"workflow_dispatch"}, trigger_keys(tolerant))
+        sneaky = "on:\n  workflow_dispatch:\n  push:\n    branches: [main]\npermissions: {}\n"
+        self.assertEqual({"workflow_dispatch", "push"}, trigger_keys(sneaky))
 
     def test_workflow_publishes_to_no_registry(self) -> None:
         # No registry credentials or OIDC publishing until a pilot exists (D-005).
