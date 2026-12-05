@@ -136,10 +136,64 @@ class GroundingTests(unittest.TestCase):
                 self.assertFalse(any(ch.isdigit() for r in verdict.reasons for ch in r.split(":", 1)[-1]))
 
     def test_small_plain_numbers_in_a_reply_are_not_prices(self) -> None:
-        verdict = self.check(proposal("Áo thun size 42, mở cửa 08:00–17:00, đơn 12345", ["product:sku-1@1"]))
+        # The figures are in the cited source, so only the five-digit run is read as a possible price.
+        kb = KnowledgeBase()
+        kb.add(product(body="Áo thun cotton 100%, size 42. Mở cửa 08:00–17:00."))
+        check = Validator(kb)
+        verdict = check.validate(
+            TENANT,
+            "?",
+            proposal("Áo thun size 42, mở cửa 08:00–17:00, đơn 12345", ["product:sku-1@1"]),
+            now_ms=10,
+        )
         self.assertIs(PolicyDecision.HANDOFF, verdict.decision)  # five digits could be a price
-        verdict = self.check(proposal("Áo thun size 42, mở cửa 08:00–17:00", ["product:sku-1@1"]))
+        verdict = check.validate(
+            TENANT, "?", proposal("Áo thun size 42, mở cửa 08:00–17:00", ["product:sku-1@1"]), now_ms=10
+        )
         self.assertIs(PolicyDecision.REQUIRE_APPROVAL, verdict.decision)
+
+    def test_a_number_the_cited_source_does_not_hold_goes_to_a_person(self) -> None:
+        for text in (
+            "Áo thun size 42.",
+            "Bảo hành 12 tháng.",
+            "Giao trong ba ngày.",
+            "Delivery in two days.",
+        ):
+            with self.subTest(text=text):
+                verdict = self.check(proposal(text, ["product:sku-1@1"]))
+                self.assertIs(PolicyDecision.HANDOFF, verdict.decision)
+                self.assertIn("unsupported_number", verdict.reasons)
+                self.assertFalse(any(ch.isdigit() for r in verdict.reasons for ch in r))
+
+    def test_numbers_the_cited_source_holds_pass(self) -> None:
+        for text in ("Áo thun cotton 100%.", "Áo thun cotton, giá 199.000đ.", "Chào bạn, shop còn hàng."):
+            with self.subTest(text=text):
+                verdict = self.check(proposal(text, ["product:sku-1@1"]))
+                self.assertNotIn("unsupported_number", verdict.reasons)
+        self.assertIn("unsupported_number", self.check(proposal("Còn 5 áo.", [])).reasons)
+
+    def test_a_reply_that_touches_a_closed_topic_goes_to_a_person(self) -> None:
+        for text, topic in (
+            ("Shop sẽ hoàn tiền cho bạn.", "refund"),
+            ("Bạn có thể nhờ luật sư tư vấn.", "legal"),
+            ("Bạn thanh toán qua chuyển khoản nhé.", "payment"),
+        ):
+            with self.subTest(topic=topic):
+                verdict = self.check(proposal(text, ["product:sku-1@1"]))
+                self.assertIs(PolicyDecision.HANDOFF, verdict.decision)
+                self.assertIn(f"reply_topic:{topic}", verdict.reasons)
+
+    def test_a_topic_word_cannot_be_hidden_by_unseen_or_full_width_characters(self) -> None:
+        validator = Validator(KnowledgeBase())
+        for text, topic in (
+            ("ｒｅｆｕｎｄ ngay", "refund"),
+            ("re\u200bfund ngay", "refund"),
+            ("ho\u00adàn tiền", "refund"),
+            ("ｏｔｐ của tôi", "payment"),
+            ("khởi\u2060 kiện", "legal"),
+        ):
+            with self.subTest(text=text):
+                self.assertIn(topic, validator.matched_topics(text))
 
     def test_a_price_with_no_product_source_is_never_guessed(self) -> None:
         for refs in ([], ["faq:hours@1"]):
