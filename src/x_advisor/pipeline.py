@@ -16,6 +16,7 @@ test double, not an AI, and exists so the whole flow can run offline.
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -39,13 +40,22 @@ from .workflow import Advisor
 
 PROMPT_VERSION = "knowledge-lookup-1"
 MIN_OVERLAP = 2  # shared words needed before an entry counts as relevant to a question
-# Closed list of everyday words (folded: no accents, đ as d) that say nothing about which entry fits.
-# "cua" stays out on purpose: folded, "của" (of) and "cửa" (door) are the same word.
+# Closed list of everyday words that say nothing about which entry fits. Matched with their accents, before
+# folding: folded, "da" (leather) and "dạ", "thẻ" (card) and "the", "cam" (orange) and "cảm", "cửa" (door)
+# and "của" (of) would all collide with a word a product can be named by. A customer who types without
+# accents just gets no filtering, which only means a little more noise.
 STOP_WORDS = frozenset(
-    {"toi", "ban", "minh", "shop", "cho", "la", "va", "co", "khong", "hoi", "xin", "chao", "a", "oi"}
-    | {"nhe", "nha", "ne", "vay", "the", "nao", "gi", "duoc", "da", "ma", "thi", "cam", "on", "voi", "nay"}
-    | {"the", "is", "a", "an", "of", "to", "and", "or", "do", "you", "i", "me", "my", "your", "it", "in"}
+    {"tôi", "bạn", "mình", "shop", "là", "và", "có", "không", "hỏi", "xin", "chào", "ạ", "ơi", "nhé"}
+    | {"nha", "vậy", "nào", "gì", "với", "này", "ấy", "thì", "mà", "được"}
+    | {"is", "an", "of", "to", "and", "or", "you", "i", "me", "my", "your", "it", "in", "the"}
 )
+
+
+def _content_words(text: str) -> set[str]:
+    spoken = [
+        w for w in re.findall(r"\w+", unicodedata.normalize("NFKC", text).casefold()) if w not in STOP_WORDS
+    ]
+    return set(re.findall(r"\w+", fold_text(" ".join(spoken))))
 
 
 _BUDGET_SKIP = "budget_exhausted"
@@ -56,10 +66,6 @@ def _only_budget_skips(failure: AllDeploymentsFailedError) -> bool:
     """True when no deployment was called and at least one was skipped for lack of budget."""
     outcomes = [attempt.outcome for attempt in failure.attempts]
     return _BUDGET_SKIP in outcomes and all(outcome in _SKIPS for outcome in outcomes)
-
-
-def _content_words(text: str) -> set[str]:
-    return set(re.findall(r"\w+", fold_text(text))) - STOP_WORDS
 
 
 _NO_ANSWER = "Mình chưa có thông tin về việc này; nhân viên sẽ hỗ trợ bạn sớm."

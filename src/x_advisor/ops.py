@@ -379,9 +379,17 @@ def restore_database(backup: str | Path, target: str | Path, *, replace: bool = 
                     moved.append((original, parked))
             os.replace(temporary, tgt)
         except BaseException:
-            # Also an interrupt: the parked log may hold the only copy of recent commits.
-            for original, parked in moved:
-                os.replace(parked, original)
+            # The temporary copy is gone only if the swap itself went through (a signal can arrive after it).
+            if not temporary.exists():
+                # The swap went through and the signal came after: the parked log belongs to the database
+                # that was just replaced and must not be put beside the restored one.
+                for _, parked in moved:
+                    with contextlib.suppress(OSError):
+                        parked.unlink(missing_ok=True)
+            else:
+                # Also an interrupt: the parked log may hold the only copy of recent commits.
+                for original, parked in moved:
+                    os.replace(parked, original)
             raise
         done = True  # the swap is complete: a failed cleanup below must not report a failed restore
         for _, parked in moved:

@@ -60,6 +60,20 @@ class RestoreInterruptTests(unittest.TestCase):
         self.assertEqual([], sorted(p.name for p in self.directory.glob("*.restoring*")))
         self.assertEqual("Giờ mở cửa?", Advisor(self.store).get_conversation(KEY).events[0].text)
 
+    def test_an_interrupt_right_after_the_swap_does_not_bring_the_old_log_back(self) -> None:
+        wal = Path(f"{self.live}-wal")
+        self.assertTrue(wal.exists())
+        real_replace = os.replace
+
+        def interrupted_after(source: str | os.PathLike[str], destination: str | os.PathLike[str]) -> None:
+            real_replace(source, destination)
+            if Path(destination) == self.live:  # the swap is done, the signal arrives a moment later
+                raise KeyboardInterrupt
+
+        with mock.patch("x_advisor.ops.os.replace", interrupted_after), self.assertRaises(KeyboardInterrupt):
+            restore_database(self.backup, self.live, replace=True)
+        self.assertFalse(wal.exists(), "the old log must not sit next to the restored database")
+
 
 @unittest.skipUnless(POSIX, "file modes are POSIX-only")
 class FileModeTests(unittest.TestCase):
