@@ -6,6 +6,7 @@
 
 ### Fixed
 
+* Store: `SqliteStore.add_job` từ chối hội thoại của khách khác như bộ nhớ (AUD-CODE-041); số ngoài miền (quá 2**63-1, revision nhỏ hơn 1) bị từ chối giống nhau ở cả hai store (AUD-CODE-043).
 * Validator: chủ đề chuyển người viết dính liền (`hoàntiền`, `thanhtoán`) hoặc dính số (`OTP123`) vẫn khớp; chỉ chữ cái liền kề mới biến cụm từ thành từ khác (AUD-CODE-032).
 * Sửa hồi quy do chính các bản sửa trước: ký tự vô hình giữa hai từ vẫn là ranh giới từ (AUD-CODE-057); từ thường và từ chỉ số lượng khớp theo dạng có dấu để không nuốt từ sản phẩm hay chuyển người oan (AUD-CODE-058, 059); số viết dạng khác được gấp NFKC (AUD-CODE-060); cụm từ eval chỉ có dấu câu bị từ chối (AUD-CODE-061); ngắt ngay sau khi hoán đổi lúc khôi phục không đặt lại nhật ký cũ (AUD-CODE-062). `ba` không còn tính là từ chỉ số lượng.
 * Eval: so cụm từ không phân biệt dấu, khoảng trắng, dấu câu và ký tự vô hình (AUD-CODE-055); tính chi phí của lần gọi thất bại (AUD-CODE-056). `fold_text` và `squash_text` nằm ở `domain.py`.

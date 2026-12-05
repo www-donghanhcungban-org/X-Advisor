@@ -34,7 +34,14 @@ from .domain import (
     InboundEvent,
     Provenance,
 )
-from .jobs import MAX_ATTEMPTS_EXCEEDED, Job, JobState, check_error_text, check_lease_arguments
+from .jobs import (
+    MAX_ATTEMPTS_EXCEEDED,
+    Job,
+    JobState,
+    check_error_text,
+    check_lease_arguments,
+    check_revision,
+)
 from .migrations import LATEST_VERSION, MigrationError, SchemaTooNewError, migrate
 from .outbox import FINAL_OUTBOX_STATES, OutboxEntry, OutboxState
 from .store import PENDING_STATES, UNRESOLVED_STATES, EventIdentity
@@ -408,6 +415,15 @@ class SqliteStore:
         return row is not None
 
     def add_job(self, key: ConversationKey, event_id: str) -> Job | None:
+        # The unique key leaves out the customer, so a wrong customer on a known event would be a silent
+        # no-op before the foreign key is checked; ask for the conversation first, as the memory store does.
+        known = self._conn.execute(
+            # S608: chỉ nối hằng của module và dấu ?; mọi giá trị đi qua tham số SQL.
+            f"SELECT 1 FROM conversations WHERE {_KEY_MATCH}",  # noqa: S608
+            _key_values(key),
+        ).fetchone()
+        if known is None:
+            raise ValueError("unknown conversation")
         try:
             cursor = self._conn.execute(
                 # S608: chỉ nối hằng của module và dấu ?; mọi giá trị đi qua tham số SQL.
@@ -487,6 +503,7 @@ class SqliteStore:
         return cursor.rowcount == 1
 
     def enqueue_outbox(self, draft_id: str, draft_revision: int) -> OutboxEntry | None:
+        check_revision(draft_revision)
         try:
             cursor = self._conn.execute(
                 "INSERT INTO outbox (draft_id, draft_revision, state) VALUES (?, ?, 'queued') "

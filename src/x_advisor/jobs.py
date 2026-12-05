@@ -46,9 +46,12 @@ class Job:
     last_error: str | None = None
 
 
+MAX_STORED_INT = 2**63 - 1  # the largest whole number a SQLite INTEGER holds; both stores refuse more
+
+
 def _whole_number(value: object, name: str, *, minimum: int) -> int:
-    if type(value) is not int or value < minimum:
-        raise ValueError(f"{name} must be an integer of at least {minimum}")
+    if type(value) is not int or not minimum <= value <= MAX_STORED_INT:
+        raise ValueError(f"{name} must be an integer from {minimum} to {MAX_STORED_INT}")
     return value
 
 
@@ -57,6 +60,13 @@ def check_lease_arguments(owner: str, now_ms: int, lease_ms: int, max_attempts: 
     _whole_number(now_ms, "now_ms", minimum=0)
     _whole_number(lease_ms, "lease_ms", minimum=1)
     _whole_number(max_attempts, "max_attempts", minimum=1)
+    if now_ms + lease_ms > MAX_STORED_INT:
+        raise ValueError("now_ms + lease_ms is too large")
+
+
+def check_revision(value: object, name: str = "draft_revision") -> int:
+    """A draft revision starts at 1; both stores refuse anything else the same way."""
+    return _whole_number(value, name, minimum=1)
 
 
 def check_error_text(error: str) -> None:
