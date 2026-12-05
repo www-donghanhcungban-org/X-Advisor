@@ -24,8 +24,14 @@ from .knowledge import EntryKind, KnowledgeBase, KnowledgeEntry
 
 
 def _fold(text: str) -> str:
-    """Lowercase, drop diacritics and map đ to d, so topic phrases match with or without accents."""
-    decomposed = unicodedata.normalize("NFD", text.casefold())
+    """Lowercase, drop diacritics and map đ to d, so topic phrases match with or without accents.
+
+    Full-width and other compatibility forms fold to plain letters (NFKC), and format characters such as
+    zero-width spaces and soft hyphens are dropped, so a word cannot be hidden by what a reader never sees
+    (AUD-CODE-046). Only matching uses this; the text itself is never rewritten."""
+    compat = unicodedata.normalize("NFKC", text)
+    visible = "".join(ch for ch in compat if unicodedata.category(ch) != "Cf")
+    decomposed = unicodedata.normalize("NFD", visible.casefold())
     stripped = "".join(ch for ch in decomposed if unicodedata.category(ch) != "Mn")
     return stripped.replace("đ", "d")
 
@@ -128,6 +134,32 @@ def extract_price_like_vnd(text: str) -> list[int | None]:
     return found
 
 
+# Closed lists (D-611): topics a reply must never touch without a person, and the quantity words whose
+# presence in a reply needs the same words in a cited source. "một" and "năm" are left out on purpose:
+# they are everyday words more often than quantities, and a real amount carries a unit that is caught above.
+REPLY_HANDOFF_TOPICS = ("refund", "legal", "payment")
+_NUMBER_WORDS = frozenset(
+    {"hai", "ba", "bon", "sau", "bay", "tam", "chin", "muoi", "tram", "nghin", "ngan", "trieu", "ty"}
+    | {"two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"}
+    | {"hundred", "thousand", "million", "billion"}
+)
+_DIGIT_RUN = re.compile(r"\d+")
+
+
+def _unbacked_numbers(reply: str, sources: str, backed_prices: set[int]) -> bool:
+    """True when the reply holds a digit or quantity word that no cited source or cited price backs."""
+    rest = _AMOUNT.sub(" ", reply)  # marked amounts are judged by the price check
+    rest = _BARE.sub(
+        lambda m: " " if int(re.sub(r"[.,\s]", "", m.group())) in backed_prices else m.group(), rest
+    )
+    known = {int(run) for run in _DIGIT_RUN.findall(sources)}
+    known |= {int(run) for price in backed_prices for run in _DIGIT_RUN.findall(str(price))}
+    if any(int(run) not in known for run in _DIGIT_RUN.findall(rest)):
+        return True
+    source_words = set(re.findall(r"\w+", _fold(sources)))
+    return any(word in _NUMBER_WORDS and word not in source_words for word in re.findall(r"\w+", _fold(rest)))
+
+
 @dataclass(frozen=True, slots=True)
 class Verdict:
     """What the code allows for a proposal, why, and the knowledge entries it rests on."""
@@ -162,9 +194,10 @@ class Validator:
 
         # A reply that asks the customer to pay or hand over card or OTP data needs a person even when
         # the customer did not mention payment (AUD-CODE-025).
-        if "payment" in self.matched_topics(proposal.content):
-            reasons.append("reply_topic:payment")
-            handoff = True
+        for name in self.matched_topics(proposal.content):
+            if name in REPLY_HANDOFF_TOPICS:
+                reasons.append(f"reply_topic:{name}")
+                handoff = True
 
         cited: list[KnowledgeEntry] = []
         for ref in proposal.source_refs:
@@ -191,6 +224,12 @@ class Validator:
             else:
                 # A bare number may be a phone, account or OTP: never copy its digits into a reason or log.
                 reasons.append("unsupported_price:unmarked")
+            handoff = True
+
+        sources = " ".join(f"{entry.title} {entry.body}" for entry in cited)
+        if _unbacked_numbers(proposal.content, sources, set(backed)):
+            # Never copy the digits into a reason or log: they may be a phone, account or OTP.
+            reasons.append("unsupported_number")
             handoff = True
 
         reasons += [f"model_risk_flag:{flag}" for flag in proposal.risk_flags]
