@@ -262,5 +262,71 @@ class RequeueTenantTests(unittest.TestCase):
         )
 
 
+class StoreParityTests(unittest.TestCase):
+    """The two stores must answer alike for the same bad input (AUD-CODE-041, 043)."""
+
+    def stores(self) -> list[tuple[str, InMemoryStore | SqliteStore]]:
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        sqlite = SqliteStore(Path(directory.name) / "parity.sqlite3")
+        self.addCleanup(sqlite.close)
+        return [("memory", InMemoryStore()), ("sqlite", sqlite)]
+
+    def seeded(self, store: InMemoryStore | SqliteStore) -> Advisor:
+        advisor = Advisor(store, id_factory=lambda: "d1")
+        advisor.set_kill_switch(False)
+        advisor.ingest(InboundEvent(KEY, "m1", "Giờ mở cửa?"))
+        provenance = Provenance("tenant-a", "d", "m", "p1", "sha256:abc", source_refs=())
+        advisor.create_draft(
+            KEY,
+            "Mở cửa 08:00.",
+            expected_conversation_version=advisor.get_conversation(KEY).version,
+            provenance=provenance,
+        )
+        return advisor
+
+    def test_a_job_for_another_customers_conversation_is_refused_by_both(self) -> None:
+        other = ConversationKey("tenant-a", "mock", "account-a", "chat-1", "user-2")
+        for name, store in self.stores():
+            with self.subTest(store=name):
+                self.seeded(store)
+                with self.assertRaisesRegex(ValueError, "unknown conversation"):
+                    store.add_job(other, "m1")  # same event id, wrong customer
+
+    def test_out_of_range_arguments_are_refused_the_same_way_by_both(self) -> None:
+        for name, store in self.stores():
+            with self.subTest(store=name):
+                self.seeded(store)
+                for now_ms, lease_ms in ((2**70, 10), (2**63 - 5, 10), (0, 2**70)):
+                    with self.assertRaises(ValueError):
+                        store.lease_next_job("w", now_ms, lease_ms, 3)
+                    with self.assertRaises(ValueError):
+                        store.lease_outbox("w", now_ms, lease_ms, 3)
+                for revision in (0, -1, 2**70):
+                    with self.assertRaises(ValueError):
+                        store.enqueue_outbox("d1", revision)
+
+
+class VacuumOrderTests(unittest.TestCase):
+    def test_pending_drafts_keep_their_order_after_deletes_and_vacuum(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            store = SqliteStore(Path(directory) / "vac.sqlite3")
+            self.addCleanup(store.close)
+            ids = iter(f"d{n:03d}" for n in range(100))
+            advisor = Advisor(store, id_factory=lambda: next(ids))
+            advisor.set_kill_switch(False)
+            for n in range(30):
+                key = ConversationKey("tenant-a", "mock", "account-a", f"chat-{n}", "user-1")
+                advisor.ingest(InboundEvent(key, "m1", "Chào"))
+                advisor.create_draft(
+                    key, "Xin chào", expected_conversation_version=advisor.get_conversation(key).version
+                )
+            store._conn.execute("DELETE FROM drafts WHERE rowid % 3 = 0")
+            before = [d.draft_id for d in store.pending_drafts(None)]
+            store._conn.execute("VACUUM")
+            self.assertEqual(before, [d.draft_id for d in store.pending_drafts(None)])
+            self.assertEqual(sorted(before), before)
+
+
 if __name__ == "__main__":
     unittest.main()

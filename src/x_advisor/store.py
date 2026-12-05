@@ -20,6 +20,7 @@ from .jobs import (
     JobState,
     check_error_text,
     check_lease_arguments,
+    check_revision,
 )
 from .outbox import FINAL_OUTBOX_STATES, OutboxEntry, OutboxState
 
@@ -101,7 +102,8 @@ class Store(Protocol):
     def enqueue_outbox(self, draft_id: str, draft_revision: int) -> OutboxEntry | None:
         """Queue a send for one draft revision; None if that revision already has an entry.
 
-        Raises ``ValueError`` for a draft that does not exist.
+        Raises ``ValueError`` for a draft that does not exist or a revision that is not a whole number
+        of at least 1.
         """
         ...
 
@@ -289,6 +291,7 @@ class InMemoryStore:
         return True
 
     def enqueue_outbox(self, draft_id: str, draft_revision: int) -> OutboxEntry | None:
+        check_revision(draft_revision)
         if draft_id not in self._drafts:
             raise ValueError("unknown draft")
         if (draft_id, draft_revision) in self._outbox_revisions:

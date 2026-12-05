@@ -142,3 +142,10 @@
 - Chọn: Bản mới nhất đã bắt đầu thì thay hẳn bản cũ, hết hạn là không còn nguồn; từ thường không tính điểm; hòa điểm thì không chọn mục nào để câu trả lời hỏi lại khách
 - Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: bản cũ là bản chủ cửa hàng đã sửa, hiện lại thì báo giá hay giờ mở cửa sai; không có nguồn thì chính sách hiện có đã bắt hỏi lại khách (ASK). Chọn bừa một FAQ khi hòa điểm cũng dễ trích sai nguồn. Cố ý không đưa 'cua' vào từ thường vì sau khi bỏ dấu 'của' và 'cửa' trùng nhau.
 - Đường lùi: Hoàn nguyên commit T-304; _applicable trở lại chọn bản mới nhất còn hiệu lực, _retrieve trở lại chọn điểm cao nhất
+
+### D-021 · 2026-12-05T18:55:18+00:00 · AUD-CODE-042 (id SQLite không liền) và AUD-CODE-007 (Provider không tự kiểm local_only): sửa hay chấp nhận có hạn
+
+- Phương án: (1) Sửa: bỏ AUTOINCREMENT để id liền; bắt Provider Protocol tự kiểm local_only · (2) Chấp nhận có hạn 2027-03-01, chủ dự án; ghi rõ lý do và điều kiện xem lại
+- Chọn: Chấp nhận có hạn 2027-03-01, chủ dự án; ghi rõ lý do và điều kiện xem lại
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: id chỉ cần tăng dần và không nơi nào so id giữa hai store; bỏ AUTOINCREMENT cần migration lược đồ và làm id có thể tái dùng sau khi xoá, rủi ro hơn lợi ích. local_only quyết ở registry từ cấu hình người vận hành (cùng gốc tin cậy với AUD-CFG-002 đã chấp nhận); adapter thật là mã ngoài lõi, buộc Protocol tự kiểm không thêm bảo đảm nào. Xem lại khi có adapter thật hoặc khi có nơi so id giữa store.
+- Đường lùi: Mở lại hai dòng sổ về trạng thái mở và làm theo phương án 1
