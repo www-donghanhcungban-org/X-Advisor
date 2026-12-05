@@ -156,7 +156,7 @@ class GroundingTests(unittest.TestCase):
         for text in (
             "Áo thun size 42.",
             "Bảo hành 12 tháng.",
-            "Giao trong ba ngày.",
+            "Giao trong bốn ngày.",
             "Delivery in two days.",
         ):
             with self.subTest(text=text):
@@ -182,6 +182,33 @@ class GroundingTests(unittest.TestCase):
                 verdict = self.check(proposal(text, ["product:sku-1@1"]))
                 self.assertIs(PolicyDecision.HANDOFF, verdict.decision)
                 self.assertIn(f"reply_topic:{topic}", verdict.reasons)
+
+    def test_an_unseen_character_between_words_is_still_a_gap_between_them(self) -> None:
+        validator = Validator(KnowledgeBase())
+        for sep in ("\u200b", "\u200c", "\u2060", "\ufeff", "\u00ad", "\u200e"):
+            with self.subTest(sep=repr(sep)):
+                self.assertIn("refund", validator.matched_topics(f"hoàn{sep}tiền"))
+                self.assertIn("payment", validator.matched_topics(f"mã{sep}otp"))
+
+    def test_everyday_words_that_sound_like_numbers_are_not_quantities(self) -> None:
+        for text in (
+            "Đặt sau nhé.",
+            "Ngắn gọn thôi.",
+            "Giao tầm vài ngày.",
+            "Bạn nhắn ba mẹ nhé.",
+            "Bay nhanh luôn.",
+        ):
+            with self.subTest(text=text):
+                self.assertNotIn(
+                    "unsupported_number", self.check(proposal(text, ["product:sku-1@1"])).reasons
+                )
+
+    def test_digits_and_quantity_words_in_other_spellings_are_still_caught(self) -> None:
+        for text in ("Giảm ⑤⓪%.", "Giảm twenty percent.", "Giảm hai mươi phần trăm.", "Giảm ５０%."):
+            with self.subTest(text=text):
+                self.assertIn("unsupported_number", self.check(proposal(text, ["product:sku-1@1"])).reasons)
+        verdict = self.check(proposal("Áo thun giá ①⑨⑨.⓪⓪⓪đ.", ["product:sku-1@1"]))
+        self.assertNotIn("unsupported_price:199000", verdict.reasons)  # the same amount, written another way
 
     def test_a_topic_word_cannot_be_hidden_by_unseen_or_full_width_characters(self) -> None:
         validator = Validator(KnowledgeBase())

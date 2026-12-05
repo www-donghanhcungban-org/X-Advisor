@@ -12,13 +12,14 @@ nothing a customer or a model writes can loosen the outcome.
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections.abc import Mapping
 from dataclasses import dataclass
 from decimal import Decimal
 from types import MappingProxyType
 
 from .contracts import PolicyDecision, ProposedAction, ReplyProposal, decide_policy
-from .domain import fold_text, require_identifier, squash_text
+from .domain import require_identifier, squash_text
 from .knowledge import EntryKind, KnowledgeBase, KnowledgeEntry
 
 
@@ -113,19 +114,28 @@ def extract_price_like_vnd(text: str) -> list[int | None]:
 
 
 # Closed lists (D-611): topics a reply must never touch without a person, and the quantity words whose
-# presence in a reply needs the same words in a cited source. "một" and "năm" are left out on purpose:
-# they are everyday words more often than quantities, and a real amount carries a unit that is caught above.
+# presence in a reply needs the same words in a cited source. Words are matched with their accents: folded,
+# "sáu", "ba", "tầm" and "bảy" collide with "sau" (after), "ba" (father), "tam" and "bay" (fly). "một", "năm"
+# and "ba" are left out on purpose: they are everyday words more often than quantities, and a real amount
+# carries a unit that is caught above.
 REPLY_HANDOFF_TOPICS = ("refund", "legal", "payment")
 _NUMBER_WORDS = frozenset(
-    {"hai", "ba", "bon", "sau", "bay", "tam", "chin", "muoi", "tram", "nghin", "ngan", "trieu", "ty"}
-    | {"two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"}
+    {"hai", "bốn", "sáu", "bảy", "tám", "chín", "mười", "trăm", "nghìn", "ngàn", "triệu", "tỷ"}
+    | {"two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"}
+    | {"twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"}
     | {"hundred", "thousand", "million", "billion"}
 )
 _DIGIT_RUN = re.compile(r"\d+")
 
 
+def _plain_words(text: str) -> set[str]:
+    return set(re.findall(r"\w+", unicodedata.normalize("NFKC", text).casefold()))
+
+
 def _unbacked_numbers(reply: str, sources: str, backed_prices: set[int]) -> bool:
     """True when the reply holds a digit or quantity word that no cited source or cited price backs."""
+    reply = unicodedata.normalize("NFKC", reply)  # circled, full-width and superscript digits become digits
+    sources = unicodedata.normalize("NFKC", sources)
     rest = _AMOUNT.sub(" ", reply)  # marked amounts are judged by the price check
     rest = _BARE.sub(
         lambda m: " " if int(re.sub(r"[.,\s]", "", m.group())) in backed_prices else m.group(), rest
@@ -134,10 +144,8 @@ def _unbacked_numbers(reply: str, sources: str, backed_prices: set[int]) -> bool
     known |= {int(run) for price in backed_prices for run in _DIGIT_RUN.findall(str(price))}
     if any(int(run) not in known for run in _DIGIT_RUN.findall(rest)):
         return True
-    source_words = set(re.findall(r"\w+", fold_text(sources)))
-    return any(
-        word in _NUMBER_WORDS and word not in source_words for word in re.findall(r"\w+", fold_text(rest))
-    )
+    source_words = _plain_words(sources)
+    return any(word in _NUMBER_WORDS and word not in source_words for word in _plain_words(rest))
 
 
 @dataclass(frozen=True, slots=True)
@@ -158,9 +166,14 @@ class Validator:
         ]
 
     def matched_topics(self, text: str) -> list[str]:
-        """Mandatory-handoff topics ``text`` touches; spacing, punctuation and accents are ignored."""
-        squashed = squash_text(text)
-        return [name for name, patterns in self._topics if any(p.search(squashed) for p in patterns)]
+        """Mandatory-handoff topics ``text`` touches; spacing, punctuation and accents are ignored.
+
+        An unseen character may hide a word from the middle (``re\u200bfund``) or stand between two words
+        (``hoàn\u200btiền``), so both readings are checked."""
+        readings = {squash_text(text), squash_text(text, hidden_as_space=True)}
+        return [
+            name for name, patterns in self._topics if any(p.search(r) for p in patterns for r in readings)
+        ]
 
     def validate(
         self, tenant_id: str, customer_text: str, proposal: ReplyProposal, *, now_ms: int
@@ -193,8 +206,9 @@ class Validator:
             for entry in cited
             if entry.kind is EntryKind.PRODUCT and entry.currency == "VND" and entry.price_minor is not None
         }
-        marked = len(extract_amounts_vnd(proposal.content))
-        for index, amount in enumerate(extract_price_like_vnd(proposal.content)):
+        content = unicodedata.normalize("NFKC", proposal.content)  # one reading of digits and spaces
+        marked = len(extract_amounts_vnd(content))
+        for index, amount in enumerate(extract_price_like_vnd(content)):
             if amount is not None and amount in backed:
                 continue
             if amount is None:
@@ -207,7 +221,7 @@ class Validator:
             handoff = True
 
         sources = " ".join(f"{entry.title} {entry.body}" for entry in cited)
-        if _unbacked_numbers(proposal.content, sources, set(backed)):
+        if _unbacked_numbers(content, sources, set(backed)):
             # Never copy the digits into a reason or log: they may be a phone, account or OTP.
             reasons.append("unsupported_number")
             handoff = True

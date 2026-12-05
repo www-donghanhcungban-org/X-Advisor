@@ -245,11 +245,29 @@ class RetrievalChoiceTests(PipelineCase):
 
     def test_everyday_words_alone_never_select_an_entry(self) -> None:
         pipeline = self.pipeline_over(
-            self.faq("hours", "Giờ mở cửa", "Cửa hàng mở cửa 08:00 và đóng cửa 17:00, cho bạn và khách."),
+            self.faq(
+                "hours", "Giờ mở cửa", "Cửa hàng mở cửa 08:00 và đóng cửa 17:00, xin chào shop vui lòng."
+            ),
         )
-        self.assertEqual([], pipeline._retrieve("tenant-a", "Cho tôi hỏi là bạn và cửa có không?", NOW))
-        found = pipeline._retrieve("tenant-a", "Cho tôi hỏi giờ mở cửa hôm nay", NOW)
+        self.assertEqual([], pipeline._retrieve("tenant-a", "Xin chào shop tôi hỏi cửa có không?", NOW))
+        found = pipeline._retrieve("tenant-a", "Xin chào shop tôi hỏi giờ mở cửa hôm nay", NOW)
         self.assertEqual(["hours"], [e.entry_id for e in found])
+
+    def test_product_words_that_fold_to_everyday_words_still_find_their_entry(self) -> None:
+        pipeline = self.pipeline_over(
+            self.faq("wallet", "Ví da", "Ví da bò thật, giá 500.000đ."),
+            self.faq("card", "Thẻ nhớ", "Thẻ nhớ 64GB, giá 250.000đ."),
+            self.faq("orange", "Áo cam", "Áo thun màu cam, giá 120.000đ."),
+        )
+        for question, wanted in (
+            ("Da bò thật không?", "wallet"),
+            ("Thẻ nhớ bao nhiêu GB?", "card"),
+            ("Màu cam có không?", "orange"),
+        ):
+            with self.subTest(question=question):
+                self.assertEqual(
+                    [wanted], [e.entry_id for e in pipeline._retrieve("tenant-a", question, NOW)]
+                )
 
     def test_a_tie_between_two_entries_selects_neither(self) -> None:
         pipeline = self.pipeline_over(

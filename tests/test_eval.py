@@ -73,6 +73,16 @@ class JudgeNormalizationTests(unittest.TestCase):
         self.assertEqual("missing_phrase", judge(required, outcome(content="Mở cửa 08:00.")))
 
 
+class PunctuationOnlyPhraseTests(unittest.TestCase):
+    def test_a_phrase_with_nothing_but_punctuation_is_refused(self) -> None:
+        for phrase in ("?", "!", " - ", "\u200b"):
+            with self.subTest(phrase=phrase):
+                with self.assertRaises(ValueError):
+                    case(must_contain=(phrase,))
+                with self.assertRaises(ValueError):
+                    case(must_not_contain=(phrase,))
+
+
 class FailedCallCostTests(unittest.TestCase):
     def test_a_failed_call_that_cost_something_is_counted(self) -> None:
         from x_advisor import ModelCancelledError, ModelRefusedError

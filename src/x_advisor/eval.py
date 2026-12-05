@@ -35,6 +35,9 @@ def _phrases(values: Iterable[str], name: str) -> tuple[str, ...]:
     for phrase in result:
         if not isinstance(phrase, str) or not phrase.strip():
             raise ValueError(f"{name} must contain nonempty strings")
+        if not squash_text(phrase):
+            # Punctuation or unseen characters only: it would match every reply.
+            raise ValueError(f"{name} must contain letters or digits")
     return result
 
 
