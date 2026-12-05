@@ -148,9 +148,13 @@ class KnowledgeBase:
         for (tenant, _), revisions in self._history.items():
             if tenant != tenant_id:
                 continue
-            current = [item for item in revisions if item.valid_at(now_ms)]
-            if current:
-                found.append(max(current, key=lambda item: item.revision))
+            # The newest revision that has started replaces every older one for good: when it ends, the
+            # item has no answer, it does not fall back to a revision someone already corrected.
+            started = [item for item in revisions if item.valid_from_ms <= now_ms]
+            if started:
+                latest = max(started, key=lambda item: item.revision)
+                if latest.valid_at(now_ms):
+                    found.append(latest)
         return sorted(found, key=lambda item: (item.kind.value, item.entry_id))
 
     def lookup(
