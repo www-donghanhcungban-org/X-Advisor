@@ -25,6 +25,7 @@ from x_advisor import (
     backup_database,
     restore_database,
 )
+from x_advisor.jobs import MAX_ATTEMPTS_EXCEEDED, JobState
 from x_advisor.review_console import Operator, ReviewConsole, make_console_server
 
 KEY = ConversationKey("tenant-a", "mock", "account-a", "chat-1", "user-1")
@@ -284,6 +285,25 @@ class StoreParityTests(unittest.TestCase):
             provenance=provenance,
         )
         return advisor
+
+    def test_settling_a_dead_job_works_once_and_only_for_a_dead_job_in_both(self) -> None:
+        for name, store in self.stores():
+            with self.subTest(store=name):
+                advisor = self.seeded(store)
+                job = advisor.next_job("w", 0, 10, 1)
+                self.assertIsNotNone(job)
+                self.assertFalse(store.settle_dead_job(job))  # type: ignore[arg-type]  # still leased, not dead
+                self.assertIsNone(advisor.next_job("w", 100, 10, 1))  # attempts used up: now dead
+                (dead,) = store.list_jobs(JobState.DEAD)
+                self.assertTrue(store.settle_dead_job(dead))
+                self.assertFalse(store.settle_dead_job(dead))
+                self.assertEqual((), store.list_jobs(JobState.DEAD))
+                settled = store.get_job(dead.job_id)
+                self.assertIsNotNone(settled)
+                self.assertEqual(
+                    (JobState.DONE, MAX_ATTEMPTS_EXCEEDED),
+                    (settled.state, settled.last_error),  # type: ignore[union-attr]
+                )
 
     def test_a_job_for_another_customers_conversation_is_refused_by_both(self) -> None:
         other = ConversationKey("tenant-a", "mock", "account-a", "chat-1", "user-2")

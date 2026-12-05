@@ -320,6 +320,50 @@ class LeaseAndQueueTests(PipelineCase):
         self.assertEqual((), self.store.list_jobs(JobState.DEAD))
 
 
+class DeadLetterSweepTests(PipelineCase):
+    """AUD-CODE-054: a worker that keeps dying leaves a dead-letter job; a sweep gives it to a person."""
+
+    def kill_worker_on_every_try(self, tries: int = 2) -> None:
+        for n in range(tries):  # lease, then never finish: the next lease sees the attempts used up
+            self.advisor.next_job("w", NOW + n * 70_000, 60_000, 1)
+
+    def test_a_dead_letter_job_hands_the_conversation_to_a_person_once(self) -> None:
+        self.say("Giờ mở cửa mấy giờ?")
+        self.kill_worker_on_every_try()
+        self.assertEqual(1, len(self.store.list_jobs(JobState.DEAD)))
+        steps = self.pipeline.sweep_dead_jobs(NOW + 200_000)
+        self.assertEqual(["handoff"], [step.outcome for step in steps])
+        self.assertEqual(("dead_letter",), steps[0].reasons)
+        self.assertTrue(self.advisor.get_conversation(self.key()).human_owned)
+        self.assertEqual((), self.store.list_jobs(JobState.DEAD))
+        self.assertEqual([], self.pipeline.sweep_dead_jobs(NOW + 300_000))
+
+    def test_a_person_who_resumes_is_not_handed_the_conversation_again(self) -> None:
+        self.say("Giờ mở cửa mấy giờ?")
+        self.kill_worker_on_every_try()
+        self.pipeline.sweep_dead_jobs(NOW + 200_000)
+        self.advisor.resume(self.key())
+        self.assertEqual([], self.pipeline.sweep_dead_jobs(NOW + 300_000))
+        self.assertFalse(self.advisor.get_conversation(self.key()).human_owned)
+
+    def test_a_superseded_dead_job_is_closed_without_a_handoff(self) -> None:
+        self.say("Giờ mở cửa mấy giờ?", message="m1")
+        self.kill_worker_on_every_try()
+        self.say("Cảm ơn nhé", message="m2")
+        steps = self.pipeline.sweep_dead_jobs(NOW + 200_000)
+        self.assertEqual(["superseded"], [step.outcome for step in steps])
+        self.assertFalse(self.advisor.get_conversation(self.key()).human_owned)
+        self.assertEqual((), self.store.list_jobs(JobState.DEAD))
+
+    def test_a_superseded_dead_job_about_a_refund_still_reaches_a_person(self) -> None:
+        self.say("Tôi muốn hoàn tiền đơn này", message="m1")
+        self.kill_worker_on_every_try()
+        self.say("Cảm ơn nhé", message="m2")
+        steps = self.pipeline.sweep_dead_jobs(NOW + 200_000)
+        self.assertEqual(["handoff"], [step.outcome for step in steps])
+        self.assertTrue(self.advisor.get_conversation(self.key()).human_owned)
+
+
 class StaleSourceTests(PipelineCase):
     """AUD-CODE-026: a draft that cites a price must not be approved or sent after the price changed."""
 

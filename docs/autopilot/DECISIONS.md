@@ -156,3 +156,10 @@
 - Chọn: (2)
 - Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: 064 là hành vi mong muốn (chuyển người nhiều hơn, không ít hơn); 065 lệch về phía chuyển người và chỉ `demo` gọi `receive` trần; 063 chỉ chậm với cuộc trò chuyện hàng nghìn sự kiện (41 ms ở 3000) và muốn nhanh phải đổi giao thức Store, rủi ro hơn lợi ích.
 - Đường lùi: Mở lại dòng sổ và làm phương án 1 (063 cần thao tác Store mới và test song song hai store)
+
+### D-023 · 2026-12-05T19:40:00+00:00 · AUD-CODE-054 (job dead-letter không chuyển người): trạng thái job mới hay đóng DEAD thành DONE
+
+- Phương án: (1) Thêm `JobState.HANDED_OFF`, migration lược đồ và đổi nhiều chỗ đọc trạng thái · (2) Thêm một phương thức `Store.settle_dead_job` đóng DEAD thành DONE giữ `last_error`, quét bằng `Pipeline.sweep_dead_jobs` · (3) Quét mà không đóng job
+- Chọn: (2)
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: khách không còn bị bỏ rơi khi worker chết; (3) chuyển người lặp lại sau mỗi lần người vận hành `resume` nên bị loại; (1) cần migration lược đồ mà (2) đạt cùng hành vi; trạng thái job vẫn là DONE nên mọi chỗ đọc hiện có không đổi. Đổi lại dead-letter chỉ liệt kê job chưa xử lý; lỗi gốc nằm trong `last_error` và nhật ký `pipeline.handoff` (lý do `dead_letter`).
+- Đường lùi: Hoàn nguyên commit; job đã đóng vẫn là DONE hợp lệ

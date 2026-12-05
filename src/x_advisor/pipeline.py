@@ -340,6 +340,34 @@ class Pipeline:
         )
         return PipelineStep("drafted", job.job_id, draft.draft_id, result.reasons)
 
+    def sweep_dead_jobs(self, now_ms: int) -> list[PipelineStep]:
+        """Give a person every conversation whose message died in the dead-letter list.
+
+        A worker that keeps dying never reaches the failure path of ``process_next``, so its job ends
+        dead and the customer would wait unseen (AUD-CODE-054). Each dead job is closed as it is handled,
+        so repeating the sweep, or a person resuming the conversation, never hands it over again. A job
+        whose message was already replaced by a newer one is closed without a handoff unless it names a
+        handoff topic, as ``process_next`` does for a superseded job.
+        """
+        steps: list[PipelineStep] = []
+        for job in self._advisor.dead_jobs():
+            conversation = self._advisor.get_conversation(job.key)
+            event = next((e for e in conversation.events if e.event_id == job.event_id), None)
+            reasons: tuple[str, ...] = ()
+            if event is not None and not conversation.human_owned:
+                if conversation.events[-1].event_id == job.event_id:
+                    reasons = ("dead_letter",)
+                else:
+                    reasons = tuple(f"topic:{name}" for name in self._validator.matched_topics(event.text))
+            if not self._advisor.settle_dead_job(job, hand_off=bool(reasons)):
+                continue  # another sweep settled it first
+            if reasons:
+                self._record("pipeline.handoff", now_ms, reasons=",".join(reasons)[:500], job_id=job.job_id)
+                steps.append(PipelineStep("handoff", job.job_id, reasons=reasons))
+            else:
+                steps.append(PipelineStep("superseded", job.job_id))
+        return steps
+
     def _hand_off(self, job: Job, now_ms: int, reasons: tuple[str, ...]) -> PipelineStep:
         """Give the conversation to a person: the AI stops answering it until someone resumes it."""
         self._advisor.takeover(job.key)
