@@ -128,3 +128,10 @@
 - Chọn: Sửa từng phát hiện đã tái hiện, theo mức, một lát mỗi PR
 - Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: một lỗi đỏ mất dữ liệu khi khôi phục và các lỗi cam ở kiểm giá, chủ đề chuyển người; đều đã tái hiện và sửa được trong lõi offline, không cần khóa hay tài khoản. Lớp lỗi giá đổi sang danh sách đóng (D-611).
 - Đường lùi: Hoàn nguyên từng PR của đợt; PLAN đóng bằng loop block
+
+### D-019 · 2026-12-05T18:22:30+00:00 · Kiểm số và chủ đề trong câu trả lời của mô hình: vá thêm từng ca hay danh sách đóng (D-611)
+
+- Phương án: (1) Vá thêm từng cách viết lạ của số và chủ đề · (2) Danh sách đóng: gấp NFKC và bỏ ký tự định dạng trước khi khớp; chủ đề hoàn tiền, pháp lý, thanh toán trong câu trả lời thì chuyển người; mọi chữ số hay từ chỉ số lượng không có trong nguồn đã trích hoặc giá đã trích thì chuyển người
+- Chọn: Danh sách đóng: gấp NFKC và bỏ ký tự định dạng trước khi khớp; chủ đề hoàn tiền, pháp lý, thanh toán trong câu trả lời thì chuyển người; mọi chữ số hay từ chỉ số lượng không có trong nguồn đã trích hoặc giá đã trích thì chuyển người
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: lớp lỗi giá viết lạ đã qua T-213 và T-214 nên theo D-611 đổi sang danh sách đóng. Số không có trong nguồn đã duyệt không được đến khách mà không có người; sai lệch nghiêng về chuyển người. Cố ý bỏ 'một' và 'năm' khỏi danh sách từ chỉ số lượng vì thường là từ thường; số tiền thật luôn kèm đơn vị và đã bị kiểm giá bắt.
+- Đường lùi: Hoàn nguyên commit T-303; bỏ _unbacked_numbers và REPLY_HANDOFF_TOPICS trong validator.py
