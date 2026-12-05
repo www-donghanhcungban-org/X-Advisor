@@ -63,7 +63,7 @@ exception DeliveryUncertainError(Exception)
 class DispatchResult()
   fields: outcome, entry, draft
 class Draft()
-  fields: draft_id, key, content, conversation_version, revision, state, approval, provider_message_id, failure_reason, provenance, resolution
+  fields: draft_id, key, content, conversation_version, revision, state, approval, provider_message_id, failure_reason, provenance, resolution, earlier_resolutions
 class DraftState(str, Enum)
   members: DRAFT, APPROVED, SENDING, SENT, DELIVERY_UNKNOWN, FAILED, CANCELLED
 class DraftTrace()
