@@ -54,5 +54,5 @@ Sửa các phát hiện đã xác minh theo mức, lỗi nào cũng có test tá
 - [ ] `T-306` RA-B8: eval so cụm từ không phân biệt dấu, khoảng trắng và dấu câu, và tính chi phí của lần gọi thất bại (files: src/x_advisor/eval.py, src/x_advisor/domain.py, tests/test_eval.py) — Gate: `PYTHONPATH=src python3 -m unittest tests.test_eval tests.test_audit_green_batch_2`
 
 ### Đợt 4 — kết quả còn lại, tài liệu, sổ audit
-- [ ] `T-307` Phát hiện đã xác minh của lô lưu trữ và workflow (nếu có), mỗi mục một test đỏ trước (files: theo phát hiện) — Gate: `PYTHONPATH=src python3 -m unittest discover -s tests`
+- [x] `T-307` RA-A1, RA-A2: tin khách có ký tự điều khiển vô hại không bị bỏ mất; `requeue_held_outbox` ràng buộc người nhận. Các mục xanh của lô A (A3–A7) ghi vào sổ là `mở` (files: src/x_advisor/domain.py, src/x_advisor/workflow.py, tests/test_review_hardening.py, tests/test_outbox.py) — Gate: `PYTHONPATH=src python3 -m unittest tests.test_review_hardening tests.test_outbox`
 - [ ] `T-308` Ghi toàn bộ phát hiện vào `docs/ops/AUDIT-STATUS.md` với PR, cập nhật SHA quét, CHANGELOG, PROGRESS và `docs/api-report.txt` nếu bề mặt đổi (files: docs/ops/AUDIT-STATUS.md, CHANGELOG.md, PROGRESS.md) — Gate: `python3 .xtemplates/scripts/xt.py audit check --strict docs/ops/AUDIT-STATUS.md`

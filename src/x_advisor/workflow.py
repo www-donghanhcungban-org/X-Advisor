@@ -409,12 +409,16 @@ class Advisor:
                     closed.append(replace(entry, state=state, note=note))
         return tuple(closed)
 
-    def requeue_held_outbox(self, outbox_id: int, operator_id: str) -> OutboxEntry:
+    def requeue_held_outbox(
+        self, outbox_id: int, operator_id: str, *, expected_recipient: ConversationKey
+    ) -> OutboxEntry:
         """Put an entry back in the queue after it was held for leasing too often, never after a send.
 
         Only an entry held with ``max_attempts_exceeded`` whose draft is still ``approved`` at the same
         revision qualifies: no send was ever started, so trying again cannot duplicate one. An entry
         held for an unknown delivery stays held until an operator resolves the draft.
+        ``expected_recipient`` must equal the draft's recipient, as for ``resolve_delivery``, so an
+        operator of one tenant cannot release another tenant's entry (AUD-CODE-040).
         """
         require_identifier(operator_id, "operator_id")
         with self._store.transaction():
@@ -422,6 +426,8 @@ class Advisor:
             if entry is None or entry.state is not OutboxState.HELD or entry.note != MAX_ATTEMPTS_EXCEEDED:
                 raise PolicyViolation("not_requeueable")
             draft = self._store.get_draft(entry.draft_id)
+            if draft is not None and expected_recipient != draft.key:
+                raise PolicyViolation("recipient_mismatch")
             if (
                 draft is None
                 or draft.revision != entry.draft_revision

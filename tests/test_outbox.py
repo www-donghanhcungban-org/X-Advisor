@@ -374,17 +374,18 @@ class OutboxContract:
             self.store.lease_outbox("w", now, LEASE, 2)
             now += LEASE
         self.assertEqual("max_attempts_exceeded", need(self.store.get_outbox(entry.outbox_id)).note)
-        requeued = self.advisor.requeue_held_outbox(entry.outbox_id, "operator-a")
+        requeued = self.advisor.requeue_held_outbox(entry.outbox_id, "operator-a", expected_recipient=KEY)
         self.assertEqual((OutboxState.QUEUED, 0), (requeued.state, requeued.attempts))
         self.assertEqual("sent", self.dispatch(now=now).outcome)
         with self.assertRaisesRegex(PolicyViolation, "not_requeueable"):
-            self.advisor.requeue_held_outbox(entry.outbox_id, "operator-a")  # no longer held
+            # The entry is no longer held.
+            self.advisor.requeue_held_outbox(entry.outbox_id, "operator-a", expected_recipient=KEY)
 
         _, unknown = self.hold_with_unknown_delivery()
         with self.assertRaisesRegex(PolicyViolation, "not_requeueable"):
-            self.advisor.requeue_held_outbox(unknown.outbox_id, "operator-a")
+            self.advisor.requeue_held_outbox(unknown.outbox_id, "operator-a", expected_recipient=KEY)
         with self.assertRaisesRegex(PolicyViolation, "not_requeueable"):
-            self.advisor.requeue_held_outbox(9999, "operator-a")
+            self.advisor.requeue_held_outbox(9999, "operator-a", expected_recipient=KEY)
 
     def test_releasing_a_held_entry_only_accepts_closing_or_requeueing(self) -> None:
         _, entry = self.hold_with_unknown_delivery()
