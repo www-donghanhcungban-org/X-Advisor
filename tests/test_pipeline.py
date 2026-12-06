@@ -327,6 +327,37 @@ class DeadLetterSweepTests(PipelineCase):
         for n in range(tries):  # lease, then never finish: the next lease sees the attempts used up
             self.advisor.next_job("w", NOW + n * 70_000, 60_000, 1)
 
+    def test_a_worker_that_lost_its_lease_but_finished_the_work_closes_the_dead_job(self) -> None:
+        # Worker 1 drafts after its lease ran out and worker 2's lease dead-lettered the job meanwhile.
+        self.say("Giờ mở cửa mấy giờ?")
+        real = self.pipeline.assess
+
+        def slow(*args: Any, **kwargs: Any) -> Any:
+            result = real(*args, **kwargs)
+            self.advisor.next_job("worker-2", NOW + 70_000, 60_000, 1)
+            return result
+
+        self.pipeline.assess = slow  # type: ignore[method-assign]
+        step = self.pipeline.process_next(owner="worker-1", now_ms=NOW, max_attempts=1)
+        self.assertEqual("drafted", step.outcome)
+        self.assertEqual((), self.store.list_jobs(JobState.DEAD))
+        self.assertEqual([], self.pipeline.sweep_dead_jobs(NOW + 200_000))
+        self.assertFalse(self.advisor.get_conversation(self.key()).human_owned)
+
+    def test_the_sweep_leaves_a_message_that_already_has_a_draft_alone(self) -> None:
+        self.say("Giờ mở cửa mấy giờ?")
+        self.kill_worker_on_every_try()
+        draft = self.advisor.create_draft(
+            self.key(),
+            "Mở cửa 08:00.",
+            expected_conversation_version=self.advisor.get_conversation(self.key()).version,
+        )
+        steps = self.pipeline.sweep_dead_jobs(NOW + 200_000)
+        self.assertEqual(["already_drafted"], [s.outcome for s in steps])
+        self.assertFalse(self.advisor.get_conversation(self.key()).human_owned)
+        self.assertEqual(DraftState.DRAFT, self.advisor.get_draft(draft.draft_id).state)
+        self.assertEqual((), self.store.list_jobs(JobState.DEAD))
+
     def test_a_dead_letter_job_hands_the_conversation_to_a_person_once(self) -> None:
         self.say("Giờ mở cửa mấy giờ?")
         self.kill_worker_on_every_try()

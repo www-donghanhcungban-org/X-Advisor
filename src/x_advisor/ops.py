@@ -107,6 +107,7 @@ class DraftTrace:
     provider_message_id: str | None
     failure_reason: str | None
     resolution: dict[str, str] | None
+    earlier_resolutions: list[dict[str, str]]
     outbox: list[dict[str, Any]]
 
     def as_dict(self) -> dict[str, Any]:
@@ -156,6 +157,9 @@ def trace_draft(advisor: Advisor, draft_id: str) -> DraftTrace:
         resolution=None
         if resolution is None
         else {"outcome": resolution.outcome.value, "operator_id": resolution.operator_id},
+        earlier_resolutions=[
+            {"outcome": r.outcome.value, "operator_id": r.operator_id} for r in draft.earlier_resolutions
+        ],
         outbox=[
             {"outbox_id": e.outbox_id, "state": e.state.value, "attempts": e.attempts, "note": e.note}
             for e in advisor.outbox_entries(draft_id)
