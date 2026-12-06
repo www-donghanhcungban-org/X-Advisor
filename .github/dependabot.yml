@@ -1,6 +1,6 @@
 version: 2
 updates:
-  # Runtime không có phụ thuộc; mục này theo dõi công cụ dev nếu sau này khai báo trong pyproject.
+  # Runtime không có phụ thuộc; mục này theo dõi công cụ dev ghim trong requirements-dev.txt.
   - package-ecosystem: "pip"
     directory: "/"
     schedule:

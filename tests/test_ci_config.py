@@ -80,7 +80,6 @@ class CiConfigTests(unittest.TestCase):
         self.assertIn("check-links.py", CI)
         self.assertIn("readme_smoke.py", CI)
         self.assertIn("check_package.py", CI)
-        self.assertRegex(CI, r"pip install build==\d+\.\d+\.\d+")
         self.assertIn("fetch-depth: 0", CI)
 
     def test_ci_scans_the_whole_history_for_secrets_with_a_pinned_verified_binary(self) -> None:
@@ -96,8 +95,37 @@ class CiConfigTests(unittest.TestCase):
         self.assertRegex(body, r"gitleaks detect --source \. --config \.gitleaks\.toml --redact --no-banner")
         self.assertNotIn("continue-on-error", body)
 
-    def test_tool_versions_in_ci_are_pinned(self) -> None:
-        self.assertRegex(CI, r"pip install ruff==\d+\.\d+\.\d+ mypy==\d+\.\d+\.\d+")
+    def test_dev_tools_in_ci_are_pinned_with_hashes(self) -> None:
+        # AUD-DEP-001: versions and hashes live in requirements-dev.txt, which Dependabot reads.
+        installs = re.findall(r"(?m)\bpip install\b(.*)$", CI)
+        self.assertTrue(installs)
+        for arguments in installs:
+            self.assertIn(
+                arguments.strip(),
+                ("--require-hashes -r requirements-dev.txt", "--no-deps ."),
+                "every CI `pip install` must come from the hashed lock file (or be the project itself)",
+            )
+        lock = (ROOT / "requirements-dev.txt").read_text(encoding="utf-8")
+        lines = [line for line in lock.splitlines() if line.strip() and not line.startswith("#")]
+        self.assertTrue(lines)
+        pins = [line for line in lines if not line.startswith(" ")]
+        for line in pins:
+            self.assertRegex(line, r"^[A-Za-z0-9_.-]+==\d+(\.\d+)+ \\$", "pins must be exact")
+        for line in lines:
+            if line.startswith(" "):
+                self.assertRegex(line, r"^    --hash=sha256:[0-9a-f]{64}( \\)?$")
+        blocks = re.split(r"(?m)^(?=\S)", "\n".join(lines))
+        for block in filter(None, blocks):
+            self.assertIn("--hash=sha256:", block, block.splitlines()[0])
+        names = {line.split("==")[0].lower().replace("_", "-") for line in pins}
+        self.assertTrue({"ruff", "mypy", "build"} <= names)
+
+    def test_build_backend_has_an_upper_bound(self) -> None:
+        requires = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["build-system"][
+            "requires"
+        ]
+        setuptools = next(item for item in requires if item.startswith("setuptools"))
+        self.assertRegex(setuptools, r">=\d+(\.\d+)*,<\d+")
 
     def test_python_matrix_covers_lowest_and_a_current_supported_version(self) -> None:
         matrix = re.search(r"python-version: \[(.*?)\]", CI)

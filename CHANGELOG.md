@@ -7,6 +7,7 @@
 ### Fixed
 
 * Sửa hai lỗi của lượt rà T-313/T-314: worker mất lease nhưng đã làm xong không để sweep chuyển người hay huỷ nháp lần hai (AUD-CODE-066); `resolve_delivery(NOT_SENT)` bị từ chối khi nháp đã có biên nhận của nhà cung cấp (AUD-CODE-067); `trace_draft` liệt kê `earlier_resolutions` (AUD-CODE-068).
+* CI: công cụ dev (ruff, mypy, build và phụ thuộc của chúng) ghim phiên bản kèm hash trong `requirements-dev.txt`, cài bằng `--require-hashes`; `setuptools` có trần `<85` (AUD-DEP-001).
 * Giao hàng: kết quả mơ hồ đến muộn sau `NOT_SENT` giữ hội thoại (AUD-CODE-008); `Draft.earlier_resolutions` giữ lịch sử đối soát (AUD-CODE-009); `resolve_delivery(SENT)` giữ mã nhà cung cấp của biên nhận muộn và từ chối mã gõ khác (AUD-CODE-011).
 * Hàng đợi: `Pipeline.sweep_dead_jobs` chuyển người hội thoại có tin chết trong dead-letter vì worker chết liên tục (AUD-CODE-054); `Store` thêm `settle_dead_job` (đóng job DEAD thành DONE giữ lỗi, không cần migration), `Advisor` thêm `dead_jobs` và `settle_dead_job`; bên cài `Store` riêng cần thêm một phương thức.
 * Workflow: `ingest` giữ thứ tự job theo thứ tự đến của sự kiện kể cả khi có sự kiện lưu bằng `receive` trần (AUD-CODE-044); `DispatchResult.draft` là nháp hiện tại khi người vận hành chốt giao nhận trong lúc gửi (AUD-CODE-045).
