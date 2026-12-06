@@ -326,9 +326,15 @@ class Pipeline:
         except PolicyViolation as violation:
             # A message or a takeover arrived while the model was working, or another worker whose lease
             # took over from ours already drafted this message (then ours is the one to drop).
-            self._finish(job)
             if str(violation) == "already_drafted":
+                self._finish(job)
                 return PipelineStep("already_drafted", job.job_id)
+            if self._advisor.get_conversation(job.key).events[-1].event_id != job.event_id:
+                self._finish(job)  # a newer message has its own job
+            else:
+                # Nobody answered this message (a takeover and resume made the draft stale). Do not close a
+                # dead job: it stays for the sweep, which gives the message to a person.
+                self._advisor.finish_job(job)
             return PipelineStep("superseded", job.job_id)
         self._finish(job)
         self._record(
@@ -367,8 +373,9 @@ class Pipeline:
                 if d.conversation_version == conversation.version
             ]
             if drafted and event is not None and conversation.events[-1].event_id == job.event_id:
-                self._advisor.settle_dead_job(job, hand_off=False)  # answered already; nothing is lost
-                steps.append(PipelineStep("already_drafted", job.job_id, drafted[0].draft_id))
+                # Answered already; nothing is lost. Report it only if this sweep is the one that closed it.
+                if self._advisor.settle_dead_job(job, hand_off=False):
+                    steps.append(PipelineStep("already_drafted", job.job_id, drafted[0].draft_id))
                 continue
             if event is not None and not conversation.human_owned:
                 if conversation.events[-1].event_id == job.event_id:
