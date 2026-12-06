@@ -1,9 +1,9 @@
 # PROGRESS.md — X-Advisor
 
-> Giai đoạn hiện tại: pha harden; v0.2.1 đã phát hành; PLAN-harden-2026-12-05 xong T-301..T-312 · Cập nhật: 2026-12-05 · Nhánh: main
+> Giai đoạn hiện tại: pha harden; v0.2.1 đã phát hành; PLAN-harden-2026-12-05 xong T-301..T-318 · Cập nhật: 2026-12-05 · Nhánh: main
 
 ## Đang làm
-- PLAN-harden-2026-12-05 (D-018): xong T-301 đến T-312 qua PR #59 đến #70 (T-310..T-312 là nợ xanh; rà delta ở `9b5e783` thêm CODE-063..065, D-022), mỗi lỗi có test đỏ trước khi sửa. Rà delta `a47d0d7..dde6272` (ba lô) và rà bản sửa `dde6272..a3ecc63` (một lượt) đều ghi vào sổ audit AUD-CODE-033 đến 062; D-019 (danh sách đóng chủ đề và số) và D-020 (bản sửa đổi, nhận nguồn). SHA quét các nhóm đã cập nhật `f71a9b2`.
+- PLAN-harden-2026-12-05 (D-018): xong T-301 đến T-312 qua PR #59 đến #78 (T-310..T-312 là nợ xanh; rà delta thêm CODE-063..069, D-022 đến D-025), mỗi lỗi có test đỏ trước khi sửa. Rà delta `a47d0d7..dde6272` (ba lô) và rà bản sửa `dde6272..a3ecc63` (một lượt) đều ghi vào sổ audit AUD-CODE-033 đến 062; D-019 (danh sách đóng chủ đề và số) và D-020 (bản sửa đổi, nhận nguồn). SHA quét các nhóm đã cập nhật `f71a9b2`.
 - Sổ audit: 0 🔴, 0 🟠 mở; 🟢 mở: DEP-001, CODE-007/008/009/011/016/028/029 (phần còn lại), CODE-041..045, CODE-054, CI-002/003, DATA-004.
 - `release-check`: còn NO-GO vì `blueprint` (BASE-SEC-002 cần `gitleaks`, BASE-DEP-007 cần `gh pr list` qua GraphQL; cả hai chỉ đỏ trong sandbox phiên cloud, CI `secrets` xanh) và `verify` (cùng hai mục). Chưa ký GO-NO-GO mới.
 

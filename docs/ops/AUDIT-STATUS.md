@@ -6,19 +6,19 @@
 
 | # | Mã | Nhóm | Trạng thái | SHA | Ngày | Ghi chú |
 |---|---|---|---|---|---|---|
-| 1 | ARCH | Kiến trúc & ranh giới | đã quét | 9b5e783784098a767d8299f4a21e994cfae745b3 | 2026-12-05 | Ranh giới import sạch (đo bằng grep); lint-imports chưa cài |
-| 2 | SEC | Bảo mật | đã quét | 9b5e783784098a767d8299f4a21e994cfae745b3 | 2026-12-05 | gitleaks toàn lịch sử sạch; semgrep, osv-scanner, bandit chưa cài (chưa biết) |
-| 3 | CODE | Chất lượng mã | đã quét | 9b5e783784098a767d8299f4a21e994cfae745b3 | 2026-12-05 | ruff và mypy xanh trong gate-fast; vulture, jscpd chưa cài |
-| 4 | TEST | Kiểm thử | đã quét | 9b5e783784098a767d8299f4a21e994cfae745b3 | 2026-12-05 | Coverage 96% có branch; mutation 4 chốt đều có test đỏ |
+| 1 | ARCH | Kiến trúc & ranh giới | đã quét | 863248d341d099e44adc7c3a9d80c82b130ff6f5 | 2026-12-05 | Ranh giới import sạch (đo bằng grep); lint-imports chưa cài |
+| 2 | SEC | Bảo mật | đã quét | 863248d341d099e44adc7c3a9d80c82b130ff6f5 | 2026-12-05 | gitleaks toàn lịch sử sạch; semgrep, osv-scanner, bandit chưa cài (chưa biết) |
+| 3 | CODE | Chất lượng mã | đã quét | 863248d341d099e44adc7c3a9d80c82b130ff6f5 | 2026-12-05 | ruff và mypy xanh trong gate-fast; vulture, jscpd chưa cài |
+| 4 | TEST | Kiểm thử | đã quét | 863248d341d099e44adc7c3a9d80c82b130ff6f5 | 2026-12-05 | Coverage 96% có branch; mutation 4 chốt đều có test đỏ |
 | 5 | PERF | Hiệu năng | rút gọn | 445f6ed2e11987750eabe969597a2de3a7f9c8ba | 2026-12-01 | Chỉ đo thời gian suite (khoảng 1 giây) và demo; không có benchmark, k6 chưa cài |
 | 6 | A11Y | A11y & UX | N/A | | | Không có UI (không có html, tsx, vue, css, android, ios) |
-| 7 | DEP | Phụ thuộc | đã quét | 445f6ed2e11987750eabe969597a2de3a7f9c8ba | 2026-12-01 | Runtime không có phụ thuộc; công cụ dev xem AUD-DEP-001; pip-audit chưa chạy |
-| 8 | CI | CI/CD | đã quét | 445f6ed2e11987750eabe969597a2de3a7f9c8ba | 2026-12-01 | actionlint, zizmor chưa cài; reviewer đọc tay quyền và ghim SHA |
-| 9 | DOC | Tài liệu | đã quét | 9b5e783784098a767d8299f4a21e994cfae745b3 | 2026-12-05 | Rà delta: README, CHANGELOG, OPERATIONS khớp mã (test_repo_hygiene và test_ci_config xanh); OPERATIONS sửa theo chữ ký `requeue_held_outbox` mới; `PLAN-*` là kế hoạch, không có mã; lychee chưa cài, liên kết ngoài kiểm bằng scheduled.yml |
-| 10 | DATA | Dữ liệu | đã quét | 9b5e783784098a767d8299f4a21e994cfae745b3 | 2026-12-05 | `audit plan` đánh N/A vì không có SQL; thực tế có SqliteStore và migrations.py nên quét; ghi nhận lỗi dò của plan |
+| 7 | DEP | Phụ thuộc | đã quét | 863248d341d099e44adc7c3a9d80c82b130ff6f5 | 2026-12-06 | Runtime không có phụ thuộc; công cụ dev xem AUD-DEP-001; pip-audit chưa chạy · Rà delta: `requirements-dev.txt` có hash và `setuptools<85` (AUD-DEP-001; PR #74 được reviewer độc lập rà và cài thử `--require-hashes` trong venv sạch 3.11 và 3.13); Dependabot đã đọc được tệp (PR #76); osv-scanner, pip-audit chưa cài |
+| 8 | CI | CI/CD | đã quét | 863248d341d099e44adc7c3a9d80c82b130ff6f5 | 2026-12-06 | actionlint, zizmor chưa cài; reviewer đọc tay quyền và ghim SHA · Rà delta: `ci.yml` cài công cụ dev từ tệp khóa có hash (PR #74, review sạch ở head), test canh CI siết ở PR #77 |
+| 9 | DOC | Tài liệu | đã quét | 863248d341d099e44adc7c3a9d80c82b130ff6f5 | 2026-12-05 | Rà delta: README, CHANGELOG, OPERATIONS khớp mã (test_repo_hygiene và test_ci_config xanh); OPERATIONS sửa theo chữ ký `requeue_held_outbox` mới; `PLAN-*` là kế hoạch, không có mã; lychee chưa cài, liên kết ngoài kiểm bằng scheduled.yml · Rà delta `9b5e783..863248d`: T-313/T-314 do một reviewer độc lập rà (CODE-066..068), bản sửa T-316 do một lượt rà nữa (CODE-069), PR #74 và commit sửa test được rà riêng; phần chỉ kiểm bằng test và CI, chưa có lượt rà độc lập: T-318 (8 dòng, có test tái hiện đỏ trước khi sửa), bump Dependabot #76 (CI xanh), test #77 (7 đột biến) |
+| 10 | DATA | Dữ liệu | đã quét | 863248d341d099e44adc7c3a9d80c82b130ff6f5 | 2026-12-05 | `audit plan` đánh N/A vì không có SQL; thực tế có SqliteStore và migrations.py nên quét; ghi nhận lỗi dò của plan |
 | 11 | CFG | Cấu hình & bí mật | đã quét | 445f6ed2e11987750eabe969597a2de3a7f9c8ba | 2026-12-01 | Nạp JSON deployment; fuzz 11 trường không lọt ngoại lệ |
-| 12 | XFEAT | Thống nhất chéo tính năng | đã quét | 9b5e783784098a767d8299f4a21e994cfae745b3 | 2026-12-05 | InMemoryStore và SqliteStore lệch ở chuỗi không mã hóa UTF-8 được |
-| 13 | HAR | Harness & quy trình agent | đã quét | 9b5e783784098a767d8299f4a21e994cfae745b3 | 2026-12-05 | `doctor` 0 lỗi, 1 cảnh báo sandbox |
+| 12 | XFEAT | Thống nhất chéo tính năng | đã quét | 863248d341d099e44adc7c3a9d80c82b130ff6f5 | 2026-12-05 | InMemoryStore và SqliteStore lệch ở chuỗi không mã hóa UTF-8 được |
+| 13 | HAR | Harness & quy trình agent | đã quét | 863248d341d099e44adc7c3a9d80c82b130ff6f5 | 2026-12-05 | `doctor` 0 lỗi, 1 cảnh báo sandbox |
 
 ## Phát hiện
 
