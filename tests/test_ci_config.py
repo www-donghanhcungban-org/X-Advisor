@@ -97,11 +97,14 @@ class CiConfigTests(unittest.TestCase):
 
     def test_dev_tools_in_ci_are_pinned_with_hashes(self) -> None:
         # AUD-DEP-001: versions and hashes live in requirements-dev.txt, which Dependabot reads.
-        installs = re.findall(r"(?m)\bpip install\b(.*)$", CI)
+        text = "\n".join(line for line in CI.splitlines() if not line.lstrip().startswith("#"))
+        text = re.sub(r"\\\n\s*", " ", text)  # fold shell line continuations
+        installs = re.findall(r"(?m)\b(pip3?|pipx|uv)\b(?:\s+\S+)*?\s+install\b(.*)$", text)
         self.assertTrue(installs)
-        for arguments in installs:
+        for tool, arguments in installs:
+            self.assertEqual("pip", tool, "install dev tools with plain pip from the hashed lock file")
             self.assertIn(
-                arguments.strip(),
+                " ".join(arguments.split()),
                 ("--require-hashes -r requirements-dev.txt", "--no-deps ."),
                 "every CI `pip install` must come from the hashed lock file (or be the project itself)",
             )
@@ -117,8 +120,9 @@ class CiConfigTests(unittest.TestCase):
         blocks = re.split(r"(?m)^(?=\S)", "\n".join(lines))
         for block in filter(None, blocks):
             self.assertIn("--hash=sha256:", block, block.splitlines()[0])
-        names = {line.split("==")[0].lower().replace("_", "-") for line in pins}
-        self.assertTrue({"ruff", "mypy", "build"} <= names)
+        names = [line.split("==")[0].lower().replace("_", "-") for line in pins]
+        self.assertEqual(len(names), len(set(names)), "a package is pinned twice")
+        self.assertTrue({"ruff", "mypy", "build"} <= set(names))
 
     def test_build_backend_has_an_upper_bound(self) -> None:
         requires = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["build-system"][
