@@ -67,7 +67,7 @@ class Draft()
 class DraftState(str, Enum)
   members: DRAFT, APPROVED, SENDING, SENT, DELIVERY_UNKNOWN, FAILED, CANCELLED
 class DraftTrace()
-  fields: draft_id, revision, state, recipient, content_sha256, content_length, conversation_version, provenance, approval, provider_message_id, failure_reason, resolution, outbox
+  fields: draft_id, revision, state, recipient, content_sha256, content_length, conversation_version, provenance, approval, provider_message_id, failure_reason, resolution, earlier_resolutions, outbox
   method as_dict()
 class EntryKind(str, Enum)
   members: PRODUCT, FAQ, POLICY

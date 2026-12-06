@@ -29,6 +29,7 @@ from x_advisor import (
     SqliteStore,
     backup_database,
     restore_database,
+    trace_draft,
 )
 from x_advisor.jobs import MAX_ATTEMPTS_EXCEEDED, JobState
 from x_advisor.review_console import Operator, ReviewConsole, make_console_server
@@ -317,6 +318,27 @@ class LateReceiptTests(unittest.TestCase):
         final = self.advisor.get_draft(self.draft.draft_id)
         self.assertIs(DraftState.FAILED, final.state)
         self.assertFalse(self.advisor._store.has_unresolved_delivery(KEY))
+
+    def test_not_sent_cannot_be_recorded_over_a_provider_receipt(self) -> None:
+        self.send_while_operator_resolves(SendReceipt("REAL-1"))
+        with self.assertRaisesRegex(PolicyViolation, "provider_receipt_exists"):
+            self.not_sent()
+        final = self.advisor.get_draft(self.draft.draft_id)
+        self.assertIs(DraftState.DELIVERY_UNKNOWN, final.state)
+        self.assertTrue(self.advisor._store.has_unresolved_delivery(KEY))
+
+    def test_the_trace_lists_the_earlier_resolutions(self) -> None:
+        self.send_while_operator_resolves(SendReceipt("REAL-1"))
+        self.advisor.resolve_delivery(
+            self.draft.draft_id,
+            outcome=DeliveryOutcome.SENT,
+            operator_id="operator-b",
+            evidence="id khớp kênh",
+            expected_recipient=KEY,
+        )
+        trace = trace_draft(self.advisor, self.draft.draft_id)
+        self.assertEqual({"outcome": "sent", "operator_id": "operator-b"}, trace.resolution)
+        self.assertEqual([{"outcome": "not_sent", "operator_id": "operator-a"}], trace.earlier_resolutions)
 
     def test_resolving_again_keeps_the_earlier_resolution(self) -> None:
         self.send_while_operator_resolves(SendReceipt("REAL-1"))

@@ -259,10 +259,10 @@ class Pipeline:
         conversation = self._advisor.get_conversation(job.key)
         event = next((e for e in conversation.events if e.event_id == job.event_id), None)
         if event is None:
-            self._advisor.finish_job(job)
+            self._finish(job)
             return PipelineStep("event_missing", job.job_id)
         if conversation.human_owned:
-            self._advisor.finish_job(job)
+            self._finish(job)
             return PipelineStep("human_owned", job.job_id)
         if conversation.events[-1].event_id != job.event_id:
             # A newer message has its own job and answering this one would be stale, but a customer who
@@ -270,13 +270,13 @@ class Pipeline:
             topics = self._validator.matched_topics(event.text)
             if topics:
                 return self._hand_off(job, now_ms, tuple(f"topic:{name}" for name in topics))
-            self._advisor.finish_job(job)
+            self._finish(job)
             return PipelineStep("superseded", job.job_id)
         already = [
             d for d in self._advisor.pending_drafts(job.key) if d.conversation_version == conversation.version
         ]
         if already:
-            self._advisor.finish_job(job)  # a worker that died after drafting must not draft twice
+            self._finish(job)  # a worker that died after drafting must not draft twice
             return PipelineStep("already_drafted", job.job_id, already[0].draft_id)
 
         tenant_id = job.key.tenant_id
@@ -326,11 +326,11 @@ class Pipeline:
         except PolicyViolation as violation:
             # A message or a takeover arrived while the model was working, or another worker whose lease
             # took over from ours already drafted this message (then ours is the one to drop).
-            self._advisor.finish_job(job)
+            self._finish(job)
             if str(violation) == "already_drafted":
                 return PipelineStep("already_drafted", job.job_id)
             return PipelineStep("superseded", job.job_id)
-        self._advisor.finish_job(job)
+        self._finish(job)
         self._record(
             "pipeline.drafted",
             now_ms,
@@ -339,6 +339,13 @@ class Pipeline:
             job_id=job.job_id,
         )
         return PipelineStep("drafted", job.job_id, draft.draft_id, result.reasons)
+
+    def _finish(self, job: Job) -> None:
+        """Mark a leased job done. A worker whose lease ran out may find the job already dead-lettered by
+        another worker's lease; its work is done all the same, so the dead job is closed here and the
+        sweep does not handle the customer's message a second time (AUD-CODE-054 review)."""
+        if not self._advisor.finish_job(job):
+            self._advisor.settle_dead_job(job, hand_off=False)
 
     def sweep_dead_jobs(self, now_ms: int) -> list[PipelineStep]:
         """Give a person every conversation whose message died in the dead-letter list.
@@ -354,6 +361,15 @@ class Pipeline:
             conversation = self._advisor.get_conversation(job.key)
             event = next((e for e in conversation.events if e.event_id == job.event_id), None)
             reasons: tuple[str, ...] = ()
+            drafted = [
+                d
+                for d in self._advisor.pending_drafts(job.key)
+                if d.conversation_version == conversation.version
+            ]
+            if drafted and event is not None and conversation.events[-1].event_id == job.event_id:
+                self._advisor.settle_dead_job(job, hand_off=False)  # answered already; nothing is lost
+                steps.append(PipelineStep("already_drafted", job.job_id, drafted[0].draft_id))
+                continue
             if event is not None and not conversation.human_owned:
                 if conversation.events[-1].event_id == job.event_id:
                     reasons = ("dead_letter",)
@@ -371,6 +387,6 @@ class Pipeline:
     def _hand_off(self, job: Job, now_ms: int, reasons: tuple[str, ...]) -> PipelineStep:
         """Give the conversation to a person: the AI stops answering it until someone resumes it."""
         self._advisor.takeover(job.key)
-        self._advisor.finish_job(job)
+        self._finish(job)
         self._record("pipeline.handoff", now_ms, reasons=",".join(reasons)[:500], job_id=job.job_id)
         return PipelineStep("handoff", job.job_id, reasons=reasons)
