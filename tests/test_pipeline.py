@@ -344,6 +344,28 @@ class DeadLetterSweepTests(PipelineCase):
         self.assertEqual([], self.pipeline.sweep_dead_jobs(NOW + 200_000))
         self.assertFalse(self.advisor.get_conversation(self.key()).human_owned)
 
+    def test_a_dead_job_whose_message_nobody_answered_still_reaches_a_person(self) -> None:
+        # The model was running while an operator took the conversation over and handed it back, so the
+        # draft is refused as stale and no newer message exists; the lease also ran out. The job must stay
+        # dead for the sweep, which hands the unanswered message to a person.
+        self.say("Giờ mở cửa mấy giờ?")
+        real = self.pipeline.assess
+
+        def slow(*args: Any, **kwargs: Any) -> Any:
+            result = real(*args, **kwargs)
+            self.advisor.takeover(self.key())
+            self.advisor.resume(self.key())
+            self.advisor.next_job("worker-2", NOW + 70_000, 60_000, 1)
+            return result
+
+        self.pipeline.assess = slow  # type: ignore[method-assign]
+        step = self.pipeline.process_next(owner="worker-1", now_ms=NOW, max_attempts=1)
+        self.assertEqual("superseded", step.outcome)
+        self.assertEqual(1, len(self.store.list_jobs(JobState.DEAD)))
+        steps = self.pipeline.sweep_dead_jobs(NOW + 200_000)
+        self.assertEqual(["handoff"], [s.outcome for s in steps])
+        self.assertTrue(self.advisor.get_conversation(self.key()).human_owned)
+
     def test_the_sweep_leaves_a_message_that_already_has_a_draft_alone(self) -> None:
         self.say("Giờ mở cửa mấy giờ?")
         self.kill_worker_on_every_try()

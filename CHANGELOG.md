@@ -6,6 +6,7 @@
 
 ### Fixed
 
+* Hàng đợi: job dead-letter của tin chưa ai trả lời (nháp bị từ chối vì cũ sau takeover rồi resume) không còn bị đóng nhầm, để sweep chuyển người (AUD-CODE-069).
 * Sửa hai lỗi của lượt rà T-313/T-314: worker mất lease nhưng đã làm xong không để sweep chuyển người hay huỷ nháp lần hai (AUD-CODE-066); `resolve_delivery(NOT_SENT)` bị từ chối khi nháp đã có biên nhận của nhà cung cấp (AUD-CODE-067); `trace_draft` liệt kê `earlier_resolutions` (AUD-CODE-068).
 * CI: công cụ dev (ruff, mypy, build và phụ thuộc của chúng) ghim phiên bản kèm hash trong `requirements-dev.txt`, cài bằng `--require-hashes`; `setuptools` có trần `<85` (AUD-DEP-001).
 * Giao hàng: kết quả mơ hồ đến muộn sau `NOT_SENT` giữ hội thoại (AUD-CODE-008); `Draft.earlier_resolutions` giữ lịch sử đối soát (AUD-CODE-009); `resolve_delivery(SENT)` giữ mã nhà cung cấp của biên nhận muộn và từ chối mã gõ khác (AUD-CODE-011).
