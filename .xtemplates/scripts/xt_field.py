@@ -17,6 +17,7 @@ import xt_release_ops as ops
 
 Doc = dict[str, Any]
 MAX = 1024 * 1024
+EXPORT_TIMEOUT = 120  # giây cho lệnh `field_export`; quá → dừng cả nhóm tiến trình
 FIELD_NAME = re.compile(r"FIELD-(\d{4}-\d{2}-\d{2})(?:-\d{6}(?:\d{6})?Z?)?\.json\Z")
 LABEL = re.compile(r"[\w][\w .:/@+-]{0,95}\Z")
 TEST_REF = re.compile(r"`([^`:\s]+)::([^`\n]+)`")
@@ -264,16 +265,23 @@ def export(core: ModuleType, args: argparse.Namespace) -> int:
         if core.gate_noop(command) or core.guard_block(command, base):
             raise ValueError
         with tempfile.TemporaryFile() as out:
-            job = subprocess.run(
+            # Nhóm tiến trình riêng: hết giờ dừng cả nhóm (cả hậu duệ), không chỉ tiến trình con trực tiếp.
+            job = subprocess.Popen(
                 ["bash", "-o", "pipefail", "-c", command],
                 cwd=base,
                 stdout=out,
                 stderr=subprocess.DEVNULL,
                 stdin=subprocess.DEVNULL,
-                check=False,
-                timeout=120,
+                start_new_session=True,
             )
-            if job.returncode:
+            try:
+                rc = job.wait(timeout=EXPORT_TIMEOUT)
+            except (
+                BaseException
+            ):  # hết giờ hay Ctrl-C: nhóm riêng không nhận SIGINT của terminal → dừng cả nhóm, ném tiếp
+                core._stop_group(job)
+                raise
+            if rc:
                 raise ValueError
             out.seek(0)
             doc, _ = checked_output(core, base, out.read(MAX + 1))
@@ -380,7 +388,7 @@ def incident(core: ModuleType, args: argparse.Namespace) -> int:
             if not exempt and not any(test_exists(root, m[1], m[2]) for m in TEST_REF.finditer(row)):
                 errors.append(line)
         # SPEC-slice-ledger §2.3; qua `_slices()`: thiếu `xt_slice.py` chỉ cảnh báo, mã thoát giữ nguyên
-        core._slices().on_incident(core, root, file.relative_to(root).as_posix(), text)
+        core._slices().on_incident(core, root, file.relative_to(root).as_posix(), text, args.introduced_by)
         print(
             json.dumps({"missing_lines": errors}, ensure_ascii=False)
             if args.json
