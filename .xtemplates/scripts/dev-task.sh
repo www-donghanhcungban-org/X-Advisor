@@ -9,16 +9,20 @@
 #   1) KHAI BÁO: nếu có xt.yaml (YAML phẳng `task: lệnh`, agent đọc được) hoặc
 #      .claude/project-commands.sh (biến bash <task>=lệnh) → chạy lệnh khai báo.
 #   2) TỰ DÒ: nhận diện hệ sinh thái (node/python/go/rust/make) → chạy lệnh quy ước. pytest có xdist chạy song song theo
-#      số nhân (D-367, D-369): `python3 -P -m pytest -q -n auto`, trừ khi cấu hình tắt xdist; XT_JOBS=N chọn số
-#      tiến trình (1 = `pytest -q` tuần tự; trần 4×số nhân). unittest giữ `discover` tuần tự.
+#      số nhân (D-367, D-369): `python3 -P -m pytest -q -n <nhân còn trống>` (`free_jobs`, T-5338; 1 → `pytest -q`),
+#      trừ khi cấu hình tắt xdist; XT_JOBS=N chọn số tiến trình (1 = `pytest -q` tuần tự; trần 4×số nhân). unittest giữ
+#      `discover` tuần tự.
 #   3) NO-OP: không có gì khớp → in thông báo skip, exit 0 (KHÔNG làm gãy dự án nào).
 #      Ngoại lệ (ADR-0011): autopilot đang chạy (.autopilot/state.json "active": true) mà `lint`/`test`
 #      rỗng hoặc là lệnh không kiểm gì (true, :, exit 0, echo …) → ĐỎ. Cổng rỗng không phải bằng chứng.
 #
-# Task hỗ trợ: format | lint | typecheck | test | build | gate | gate-par | gate-fast | test-shard | test-combine |
-#   test-weights | test-mode | e2e-mode | e2e | require | setup | bootstrap (CPython ≥ 3.13 + công cụ cổng vào .venv)
+# Task hỗ trợ: format | lint | typecheck | test | build | critical | gate | gate-par | gate-fast | test-shard |
+#   test-combine | test-weights | test-mode | e2e-mode | e2e | require | setup | bootstrap (CPython ≥ 3.13 + công cụ
+#   cổng vào .venv)
 #   gate = chạy tuần tự build→typecheck→lint→test (cái nào phân giải được), đỏ 1 cái → fail. Cổng đầy đủ = CI (ADR-0056;
-#          cục bộ trước cắt bản), `xt.py loop record` dùng đúng lệnh này. Khai `test_floor` → chạy thêm sau `test`.
+#          cục bộ trước cắt bản), `xt.py loop record` dùng đúng lệnh này. Khai `test_floor` → chạy thêm sau `test`;
+#          khai `critical` (kiểm thêm theo tệp đổi, T-5423) → chạy cuối. Vắng khoá tuỳ chọn → không chạy, không log skip.
+#   critical = chạy khoá `critical` (vắng → skip như typecheck/build). gate-fast KHÔNG chạy nó (cổng commit giữ nhẹ).
 #   gate-par = cùng các lệnh của `gate` nhưng chia nhóm độc lập chạy nền CÙNG LÚC (D-128, job `gate` của CI mẫu):
 #          typecheck ∥ lint ∥ build → test (→ test_floor). Guard hỏi một lần cho mọi lệnh trước khi chạy nhóm nào; mỗi
 #          nhóm log riêng, in lại nguyên khối kèm nhãn nhóm khi xong (theo thứ tự nhóm); đỏ khi nhóm nào đỏ — exit code
@@ -34,7 +38,7 @@
 #          LPT theo trọng số (`xt.py test-shard-plan`: nặng trước, vào shard nhẹ nhất; id lạ lấy trung vị; file hỏng →
 #          đỏ exit 2, file vắng → mọi id cùng trọng số); không khai → id thứ k (đếm từ 0) thuộc shard (k mod N) + 1.
 #          XT_SHARD_FIRST đưa id khớp nguyên dòng lên đầu shard đã chọn, giữ thứ tự của các id còn lại.
-#          Mỗi id chạy `test_unit` (id ở "$1") song song theo số CPU. DIR → export XT_COV_DIR=DIR để `test_unit` ghi
+#          Mỗi id chạy `test_unit` (id ở "$1") song song theo số nhân còn trống. DIR → export XT_COV_DIR=DIR để `test_unit` ghi
 #          dữ liệu coverage vào đó. Đỏ khi `test_list` đỏ, ít hơn XT_MIN_TESTS id (mặc định 1) hoặc shard rỗng.
 #   test-weights = đo lại file `test_weights`: chạy `test_unit` lần lượt từng id (coverage vào thư mục tạm), ghi giây
 #          (JSON khoá sắp xếp). Chạy tay khi bộ test đổi đáng kể rồi commit file; CI KHÔNG chạy (số đo phụ thuộc máy).
@@ -45,7 +49,7 @@
 #          Actions in `::error::` nêu khoá cần điền và ví dụ theo stack. typecheck/build rỗng vẫn được (không bắt buộc).
 #   setup = cài toolchain/phụ thuộc cho job CI (mẫu `framework/templates/ci.yml`): chạy khoá `setup` (vd `npm ci`). Chỉ
 #          lệnh khai báo, không tự dò; vắng/rỗng → log "không khai setup", exit 0; guard cấm lệnh → exit 126.
-#   CI mẫu (ADR-0039 — 3 job `gate` · `e2e` · `quality`; mọi lệnh vẫn là khoá của xt.yaml, qua guard):
+#   CI mẫu (ADR-0039, ADR-0123 — `gate` · `coverage` · `e2e` · `quality`; mọi lệnh vẫn là khoá của xt.yaml, qua guard):
 #   test-mode = in `shard` khi khai đủ lệnh thật `test_list` · `test_unit` · `test_combine`, không thì `whole` (cho CI tự
 #          tách test thành job shard + job gộp coverage; mẫu không dùng — ngưỡng coverage nằm trong `test` của `gate`).
 #   e2e-mode = in `off` (`e2e` rỗng/no-op), `shard` (lệnh `e2e` dùng $XT_SHARD) hoặc `whole` (chỉ shard 1 chạy cả suite).
@@ -67,6 +71,11 @@ YAML="$ROOT/xt.yaml"
 FRAMEWORK_PYTHON="${XT_FRAMEWORK_PYTHON:-python3}"
 
 log() { printf '[dev-task] %s\n' "$*" >&2; }
+HIST_PHASE=""
+phase() { # $1=tên pha → nhớ cho sổ lịch sử (cột phase) và ghi vào tệp công cụ đo chỉ định (XT_PHASE_FILE); vắng/lỗi ghi → bỏ qua
+  HIST_PHASE="$1"
+  [ -z "${XT_PHASE_FILE:-}" ] || printf '%s' "$1" >"$XT_PHASE_FILE" 2>/dev/null || true
+}
 py_floor_ok() { # $1=trình thông dịch → 0 khi là CPython ≥ 3.13 (ADR-0094)
   "$1" -c 'import sys; raise SystemExit(not (sys.implementation.name == "cpython" and sys.version_info[:2] >= (3, 13)))' 2>/dev/null
 }
@@ -81,22 +90,31 @@ python_pin() { # phiên bản ghim trong .python-version: dòng đầu không r�
 }
 
 if [ -z "$TASK" ]; then
-  log "thiếu tên task. Dùng: dev-task.sh format|lint|typecheck|test|build|gate|gate-fast|gate-par|test-shard|test-combine|test-weights|test-mode|e2e-mode|e2e|require|setup|bootstrap"
+  log "thiếu tên task. Dùng: dev-task.sh format|lint|typecheck|test|build|critical|gate|gate-fast|gate-par|test-shard|test-combine|test-weights|test-mode|e2e-mode|e2e|require|setup|bootstrap"
   exit 2
 fi
 
-# Các tác vụ nặng ở máy dev chạy lại script dưới khay CPU dùng chung (T-5082, ADR-0112).
-# `xt_cpu_share.py run` cấp XT_JOBS, ghim nhân và đặt nice; XT_CPU_HEAD=1 ưu tiên PR đầu hàng.
-# Không bọc khi: đã ở trong khay (XT_CPU_SHARE_ID), XT_CPU_SHARE=off, đang ở CI (biến `CI`; XT_CPU_SHARE=on bật lại),
-# vắng mô-đun hay python không chạy được nó (chạy như cũ). `run` trả đúng mã thoát của script.
-CPU_SHARE="$(dirname "$0")/xt_cpu_share.py"
-cpu_share_wrap() { # $@=đối số của script → exec lại trong khay, hoặc trả về để chạy như cũ
-  [ -z "${XT_CPU_SHARE_ID:-}" ] && [ "${XT_CPU_SHARE:-}" != off ] && [ -f "$CPU_SHARE" ] || return 0
-  [ "$("$FRAMEWORK_PYTHON" -I "$CPU_SHARE" probe 2>/dev/null)" = xt-cpu-share-ok ] || return 0
-  exec "$FRAMEWORK_PYTHON" -I "$CPU_SHARE" run -- bash "$0" "$@"
+# Sổ lịch sử chạy (T-5251, D-710): gate/gate-fast/test/test-weights nối một dòng vào sổ cục bộ (gitignore) khi thoát.
+# Fail-open: vắng mô-đun/python hỏng/lỗi ghi đều bỏ qua và không đổi mã thoát; XT_HISTORY=off hoặc ở CI thì không ghi.
+HISTORY="$(dirname "$0")/xt_history.py"
+history_record() { # $1=mã thoát. `times` chạy ở shell chính (trong $(…) là subshell, ra 0): chuyển hướng ra tệp tạm
+  [ -f "$HISTORY" ] || return 0
+  local f cpu=""
+  if f="$(mktemp 2>/dev/null)"; then
+    times >"$f" 2>/dev/null
+    cpu="$(sed -n 2p "$f" 2>/dev/null)"
+    rm -f "$f"
+  fi
+  XT_HISTORY_FILE="${XT_HISTORY_FILE:-$ROOT/.xt-history/runs.jsonl}" \
+    "$FRAMEWORK_PYTHON" -I "$HISTORY" record --task "$TASK" --exit-code "$1" --start "$HIST_T0" \
+    --cpu-times "$cpu" --phase "${HIST_PHASE:-$TASK}" >/dev/null 2>&1 || true
 }
-case "$TASK" in gate|gate-fast|gate-par|test|test-shard|test-combine|test-weights|lint|typecheck|build|e2e) cpu_share_wrap "$@" ;; esac
-
+case "$TASK" in gate|gate-fast|test|test-weights)
+  if [ "${XT_HISTORY:-}" != off ] && [ -z "${CI:-}" ]; then
+    HIST_T0="$(date +%s.%N 2>/dev/null || date +%s)"
+    trap 'history_record "$?"' EXIT
+  fi ;;
+esac
 # --- 1) Lệnh KHAI BÁO (escape hatch cho mọi dự án đặc thù) --------------------
 yaml_has() { [ -f "$YAML" ] && grep -Eq "^$1:" "$YAML"; }
 strip_comment() { # bỏ comment YAML: `#` ở đầu giá trị hoặc sau khoảng trắng, ngoài nháy (AUD-HAR-025)
@@ -153,14 +171,22 @@ node_has_script() {
 }
 
 ncpu() { nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2; }
-cpu_share_jobs() { # phần của khay CPU (`xt_cpu_share.py jobs`, T-5082); khay tắt/vắng/hỏng hay in lạ → `auto`
-  local j=""
-  [ "${XT_CPU_SHARE:-}" != off ] && [ -f "$CPU_SHARE" ] &&
-    j="$("$FRAMEWORK_PYTHON" -I "$CPU_SHARE" jobs --fallback auto 2>/dev/null)"
-  if [[ "$j" =~ ^[1-9][0-9]{0,5}$ ]]; then printf '%s' "$j"; else printf 'auto'; fi
+free_jobs() { # số tiến trình mặc định (T-5338, D-788) = `free_cores` của xt_verify_pool.py, viết lại bằng bash thuần (rẻ,
+  # chạy cả khi không có Python): số nhân trừ số tiến trình đang chạy ở trường 4 `chạy/tổng` của /proc/loadavg (không kể
+  # chính tiến trình đọc), trong [1, số nhân]; không đọc được hoặc tệp rác → nửa số nhân, ít nhất 1. $1 = tệp (test).
+  local n line="" f=()
+  n="$(ncpu)"; [[ "$n" =~ ^[1-9][0-9]{0,5}$ ]] || n=1
+  { IFS= read -r line || [ -n "$line" ]; } 2>/dev/null < "${1:-/proc/loadavg}" || line=""
+  IFS=$' \t' read -r -a f <<< "$line"
+  if [[ "${f[3]:-}" =~ ^([0-9]{1,9})/[0-9]+$ ]]; then
+    n=$(( n - (10#${BASH_REMATCH[1]} > 0 ? 10#${BASH_REMATCH[1]} - 1 : 0) ))
+  else
+    n=$(( n / 2 ))
+  fi
+  printf '%s' "$(( n < 1 ? 1 : n ))"
 }
-test_jobs() { # số tiến trình pytest-xdist: XT_JOBS nguyên dương (trần 4×số nhân), rác → `auto`, không đặt → phần của
-  # khay CPU (`auto` khi khay tắt/vắng); log khi DT_HINT=1
+test_jobs() { # số tiến trình pytest-xdist: XT_JOBS nguyên dương (trần 4×số nhân), rác hoặc không đặt → `free_jobs`;
+  # log khi DT_HINT=1
   local j="${XT_JOBS:-}" cap
   cap=$(( $(ncpu) * 4 ))
   if [[ "$j" =~ ^[1-9][0-9]{0,5}$ ]]; then
@@ -171,10 +197,50 @@ test_jobs() { # số tiến trình pytest-xdist: XT_JOBS nguyên dương (trần
     printf '%s' "$j"; return 0
   fi
   if [ -n "$j" ]; then
-    [ "${DT_HINT:-}" = 1 ] && log "XT_JOBS='$j' không phải số nguyên dương — dùng mặc định (auto)"
-    printf 'auto'; return 0
+    [ "${DT_HINT:-}" = 1 ] && log "XT_JOBS='$j' không phải số nguyên dương — dùng mặc định (số nhân còn trống)"
   fi
-  cpu_share_jobs
+  free_jobs
+}
+# Ô CPU dùng chung (T-5339, D-791, ADR-0164): lệnh nặng (`test`, `test_fast`, `test-shard`, mọi lớp test của gate-fast)
+# giữ ô của `xt_slots.py` cạnh script này qua tiến trình con `hold` (coproc: ô sống tới khi ống tới nó đóng — xong việc,
+# hoặc bash này chết vì bất kỳ lý do gì) rồi chạy với XT_JOBS = số ô giữ (≥ 1) và XT_SLOTS=0 cho cây con (không gom
+# lồng). Chờ có hạn (`WAIT` của xt_slots, 300 s, dưới trần 1200 s của hook cổng commit): tới hạn chạy với số ô đang giữ.
+# Thiếu Python/mô-đun, bash < 4 (không có coproc), XT_SLOTS=0 hay ô tắt → không đổi gì (chạy như trước, fail-open).
+SLOTS_PY="$(dirname "$0")/xt_slots.py"
+SLOT_PID="" SLOT_FD="" SLOT_SAVED="" SLOT_SAVED_S=""
+slot_want() { # $1=trần (số việc, tuỳ chọn) → số ô muốn: XT_JOBS nguyên dương do người dùng đặt, không thì 0 (mọi ô)
+  local w=0
+  [[ "${XT_JOBS:-}" =~ ^[1-9][0-9]{0,5}$ ]] && w="$XT_JOBS"
+  if [[ "${1:-}" =~ ^[1-9][0-9]{0,8}$ ]] && { [ "$w" -eq 0 ] || [ "$1" -lt "$w" ]; }; then w="$1"; fi
+  printf '%s' "$w"
+}
+slots_take() { # $1=số ô muốn (0 = mọi ô) → giữ ô, export XT_JOBS/XT_SLOTS cho lệnh nặng; không giữ được → không đổi gì
+  local held="" total="" waited="" rd="" want
+  [ -z "$SLOT_PID" ] || return 0
+  [[ "${XT_SLOTS:-}" =~ ^0+$ ]] && return 0 # tắt, hoặc tổ tiên đã giữ ô cho cả cây này
+  [ -f "$SLOTS_PY" ] && [ "${BASH_VERSINFO[0]:-0}" -ge 4 ] && command -v "$FRAMEWORK_PYTHON" >/dev/null 2>&1 || return 0
+  # eval: bash 3.2 không có từ khoá coproc — đặt thẳng trong hàm thì cả script lỗi cú pháp
+  eval 'coproc XT_SLOT { exec "$FRAMEWORK_PYTHON" -I "$SLOTS_PY" hold "$1" 2>/dev/null; }'
+  SLOT_PID="${XT_SLOT_PID:-}" rd="${XT_SLOT[0]:-}" SLOT_FD="${XT_SLOT[1]:-}"
+  if [ -n "$rd" ] && read -r held total waited <&"$rd" 2>/dev/null && [[ "$held" =~ ^[0-9]+$ && "$total" =~ ^[1-9][0-9]*$ ]]; then
+    SLOT_SAVED="${XT_JOBS+1}:${XT_JOBS:-}" # biến cũ (có/vắng) để slots_drop trả lại; XT_SLOTS cũ khác 0 hoặc vắng
+    SLOT_SAVED_S="${XT_SLOTS+1}:${XT_SLOTS:-}"
+    export XT_JOBS="$((held > 0 ? held : 1))" XT_SLOTS=0
+    want="$1"; [ "$want" = 0 ] && want="mọi"
+    log "ô CPU: giữ $held/$total ô (muốn $want), chờ ${waited:-?} s → XT_JOBS=$XT_JOBS"
+    return 0
+  fi
+  slots_drop # ô tắt (tổng 0), Python cũ/hỏng → nhả tiến trình con, chạy như trước
+}
+slot_restore() { # $1=tên biến $2=giá trị lưu `có:giá trị` (có rỗng = vắng)
+  if [ "${2%%:*}" = 1 ]; then export "$1=${2#*:}"; else unset "$1"; fi
+}
+slots_drop() { # nhả ô: đóng ống ghi → tiến trình `hold` đọc tới EOF và thoát (khoá tự nhả); trả XT_JOBS/XT_SLOTS về cũ
+  [ -n "$SLOT_PID" ] || return 0
+  if [[ "$SLOT_FD" =~ ^[0-9]+$ ]]; then eval "exec $SLOT_FD>&-" 2>/dev/null; fi
+  wait "$SLOT_PID" 2>/dev/null
+  if [ -n "$SLOT_SAVED" ]; then slot_restore XT_JOBS "$SLOT_SAVED"; slot_restore XT_SLOTS "$SLOT_SAVED_S"; fi
+  SLOT_PID="" SLOT_FD="" SLOT_SAVED="" SLOT_SAVED_S=""
 }
 pytest_xdist_off() { # 0 = tắt xdist có chủ ý: PYTEST_DISABLE_PLUGIN_AUTOLOAD, PYTEST_ADDOPTS hoặc cấu hình pytest ở ROOT có `no:xdist`
   [ -n "${PYTEST_DISABLE_PLUGIN_AUTOLOAD:-}" ] && return 0
@@ -346,6 +412,7 @@ guard_ok_all() { # $@=lệnh -> 126 nếu guard cấm lệnh nào, 0 nếu đư�
 }
 guard_turn() { # $@=task -> 0 nếu mọi lệnh phân giải được của lượt được chạy; 126 (kèm log) nếu guard cấm/runtime sai
   local t c; local -a cmds=()
+  phase guard
   for t in "$@"; do c="$(resolve "$t")"; [ -n "$c" ] && cmds+=("$c"); done
   [ "${#cmds[@]}" -gt 0 ] || return 0
   guard_ok_all "${cmds[@]}" && return 0 # gọi thẳng, không ống: GUARDED_CMDS phải đặt ở shell này, không phải subshell
@@ -381,12 +448,16 @@ run_counted() { # $@=lệnh như sau `bash -o pipefail -c` → exit của lệnh
 
 RAN=0
 run_task() { # $1=task -> chạy; 0 nếu ok hoặc no-op, khác 0 nếu lệnh fail hoặc no-op trong autopilot
-  local cmd; cmd="$(DT_HINT=1 resolve "$1")" # gợi ý của lệnh tự dò in ở lần phân giải này (guard_turn không in)
+  local cmd rc
+  cmd="$(DT_HINT=1 resolve "$1")" # gợi ý của lệnh tự dò in ở lần phân giải này (guard_turn không in)
   if loop_noop "$1" "$cmd"; then return 3; fi
   if [ -z "$cmd" ]; then log "skip: chưa cấu hình/dò được '$1'"; return 0; fi
   RAN=$((RAN + 1))
+  phase "$1"
+  # Lệnh nặng giữ ô CPU (T-5339); lệnh tự dò (pytest -n) phân giải lại với XT_JOBS = số ô giữ
+  case "$1" in test | test_fast) is_noop "$cmd" || { slots_take "$(slot_want)"; [ -z "$SLOT_PID" ] || cmd="$(resolve "$1")"; } ;; esac
   log "run [$1]: $cmd"
-  guard_cached "$cmd" || guard_ok "$cmd" || return 126
+  guard_cached "$cmd" || guard_ok "$cmd" || { slots_drop; return 126; }
   # pipefail cho chính lệnh khai báo: `set -o pipefail` ở trên không truyền vào `bash -c` mới, nên
   # `test | tee log` từng xanh giả khi test đỏ.
   case "$1" in
@@ -394,6 +465,9 @@ run_task() { # $1=task -> chạy; 0 nếu ok hoặc no-op, khác 0 nếu lệnh 
     format) run_format "$cmd" ;;
     *) ( cd "$ROOT" && bash -o pipefail -c "$cmd" ) ;;
   esac
+  rc=$?
+  slots_drop
+  return "$rc"
 }
 
 # --- gate-fast: test liên quan file đã đổi ----------------------------------------
@@ -431,36 +505,25 @@ gate_report() { # $1=rc $2=tên cổng → log kết quả, exit rc
 
 # --- gate-par: nhóm độc lập của `gate` chạy nền cùng lúc (D-128) ------------------------------------------------------
 gate_par() { # → exit qua gate_report (rc = exit code nhóm đỏ đầu tiên theo thứ tự nhóm); 126 nếu guard cấm lệnh nào
-  local floor="" d i grc rc=0 ran=0 n; local -a groups=() pids=() statuses=()
+  local floor="" crit="" d i grc rc=0 ran=0 n; local -a groups=() pids=()
   [ -n "$(declared_cmd test_floor)" ] && floor=" test_floor"
-  # shellcheck disable=SC2086 # $floor rỗng hoặc một tên task
-  guard_turn build typecheck lint test $floor || exit 126
-  groups=("typecheck" "lint" "build test$floor")
-  local budget="${XT_JOBS:-}" managed=0
-  if [ -n "${XT_CPU_SHARE_ID:-}" ] && [[ "$budget" =~ ^[1-9][0-9]{0,5}$ ]]; then managed=1; fi
+  [ -n "$(declared_cmd critical)" ] && crit=" critical"
+  # shellcheck disable=SC2086 # $floor/$crit rỗng hoặc một tên task
+  guard_turn build typecheck lint test $floor $crit || exit 126
+  groups=("typecheck" "lint" "build test$floor$crit")
   d="$(mktemp -d)" || exit 2
   trap 'kill "${pids[@]}" 2>/dev/null; rm -rf -- "$d"' INT TERM
   for i in "${!groups[@]}"; do
     (
-      if [ "$managed" -eq 1 ] && [ "$budget" -ge 3 ]; then
-        if [ "$i" -eq 2 ]; then export XT_JOBS=$((budget - 2)); else export XT_JOBS=1; fi
-      fi
       RAN=0; grc=0
       for t in ${groups[$i]}; do run_task "$t" || { grc=$?; log "nhóm ĐỎ ở '$t' (exit $grc) → dừng nhóm"; break; }; done
       echo "$RAN" > "$d/$i.ran"
       exit "$grc"
     ) > "$d/$i.log" 2>&1 &
     pids+=("$!")
-    if [ "$managed" -eq 1 ] && [ "$budget" -lt 3 ]; then
-      wait "${pids[$i]}"; statuses[i]=$?
-    fi
   done
   for i in "${!groups[@]}"; do
-    if [ -n "${statuses[i]:-}" ]; then
-      grc="${statuses[i]}"
-    else
-      wait "${pids[$i]}"; grc=$?
-    fi
+    wait "${pids[$i]}"; grc=$?
     log "── nhóm [${groups[$i]// / → }] exit $grc ──"
     cat -- "$d/$i.log" >&2
     n="$(cat -- "$d/$i.ran" 2>/dev/null)"; ran=$((ran + ${n:-0}))
@@ -474,12 +537,8 @@ gate_par() { # → exit qua gate_report (rc = exit code nhóm đỏ đầu tiên
 }
 
 # --- test-shard / test-combine: chia bộ test cho job CI song song, gộp coverage ----------
-shard_jobs() {
-  if [ -n "${XT_CPU_SHARE_ID:-}" ] && [[ "${XT_JOBS:-}" =~ ^[1-9][0-9]{0,5}$ ]]; then
-    printf '%s' "$XT_JOBS"
-  else
-    ncpu
-  fi
+shard_jobs() { # số tiến trình của test-shard: XT_JOBS nguyên dương do người dùng đặt, không thì số nhân còn trống
+  if [[ "${XT_JOBS:-}" =~ ^[1-9][0-9]{0,5}$ ]]; then printf '%s' "$XT_JOBS"; else free_jobs; fi
 }
 shard_decl() { # $1=khoá → lệnh khai báo (in ra); thiếu → log, 1
   local c; c="$(declared_cmd "$1")"
@@ -505,7 +564,7 @@ shard_pick() { # stdin=id (sắp xếp, bỏ trùng) $1=I $2=N → id của shar
   xt_py test-shard-plan "$1" "$2" --weights "$w"
 }
 test_shard() { # $1=I (1..N) $2=N [$3=thư mục dữ liệu coverage]
-  local i="$1" n="$2" min="${XT_MIN_TESTS:-1}" list unit ids total pick
+  local i="$1" n="$2" min="${XT_MIN_TESTS:-1}" list unit ids total pick count rc id
   if ! [[ "$i" =~ ^[1-9][0-9]{0,5}$ && "$n" =~ ^[1-9][0-9]{0,5}$ && "$min" =~ ^[0-9]{1,9}$ ]] || [ "$i" -gt "$n" ]; then
     log "test-shard: cần 1 ≤ I ≤ N và XT_MIN_TESTS là số (nhận I='$i' N='$n' XT_MIN_TESTS='$min')"; return 2
   fi
@@ -513,7 +572,7 @@ test_shard() { # $1=I (1..N) $2=N [$3=thư mục dữ liệu coverage]
   unset XT_COV_DIR
   if [ -n "${3:-}" ]; then cov_dir "$3" || return 2; fi
   { guard_cached "$list" && guard_cached "$unit"; } || { guard_ok "$list" && guard_ok "$unit"; } || return 126
-  ids="$(cd "$ROOT" && bash -o pipefail -c "$list" | sed -E 's/[[:space:]]+$//' | grep -v '^$' | LC_ALL=C sort -u)" ||
+  ids="$(cd "$ROOT" && bash -o pipefail -c "$list" | sed 's/\r$//' | grep -v '^[[:space:]]*$' | LC_ALL=C sort -u)" ||
     { log "test-shard: 'test_list' đỏ hoặc không in id nào"; return 1; }
   total="$(printf '%s\n' "$ids" | grep -c .)"
   if [ "$total" -lt "$min" ]; then
@@ -529,8 +588,14 @@ test_shard() { # $1=I (1..N) $2=N [$3=thư mục dữ liệu coverage]
       END { for (i = 1; i <= count; i++) print remaining[i] }
     ')" || return $?
   fi
-  log "test-shard $i/$n: $(printf '%s\n' "$pick" | grep -c .)/$total id"
-  printf '%s\n' "$pick" | (cd "$ROOT" && run_counted xargs -r -P "$(shard_jobs)" -n 1 bash -o pipefail -c "$unit" _)
+  count="$(printf '%s\n' "$pick" | grep -c .)"
+  log "test-shard $i/$n: $count/$total id"
+  slots_take "$(slot_want "$count")" # T-5339: không muốn quá số id của shard
+  while IFS= read -r id; do printf '%s\0' "$id"; done <<< "$pick" |
+    (cd "$ROOT" && run_counted xargs -0 -r -P "$(shard_jobs)" -n 1 bash -o pipefail -c "$unit" _)
+  rc=$?
+  slots_drop
+  return "$rc"
 }
 test_weights() { # đo lại `test_weights` bằng `test_list` + `test_unit` (coverage vào thư mục tạm, như job `test` của CI)
   local list unit w ids d rc
@@ -725,7 +790,7 @@ resolve_format_file() { # $1=path -> in lệnh format 1 file (file là "$1" khi 
 
 # --- Điều phối ---------------------------------------------------------------
 case "$TASK" in
-  format|lint|typecheck|test|build)
+  format|lint|typecheck|test|build|critical)
     run_task "$TASK"; exit $? ;;
   format-file)
     P="${2:-}"; [ -n "$P" ] || { log "format-file: thiếu path"; exit 0; }
@@ -765,8 +830,10 @@ case "$TASK" in
     rc=0
     # test_floor (T-1812): khoá có lệnh → chạy sau `test` (vd kiểm sàn runtime của dự án); vắng/rỗng → không chạy.
     FLOOR=""; [ -n "$(declared_cmd test_floor)" ] && FLOOR=test_floor
-    guard_turn build typecheck lint test $FLOOR || exit 126
-    for t in build typecheck lint test $FLOOR; do
+    # critical (T-5423): kiểm thêm theo tệp đổi, chạy cuối; vắng khoá → không chạy (dự án đích không phải khai).
+    CRIT=""; [ -n "$(declared_cmd critical)" ] && CRIT=critical
+    guard_turn build typecheck lint test $FLOOR $CRIT || exit 126
+    for t in build typecheck lint test $FLOOR $CRIT; do
       run_task "$t" || { rc=1; log "GATE ĐỎ ở '$t' → dừng"; break; }
     done
     gate_report "$rc" GATE ;;
@@ -781,7 +848,7 @@ case "$TASK" in
     else guard_turn format_check lint typecheck "$FT"; fi || exit 126
     for t in format_check lint typecheck "$FT"; do
       if [ "$t" = test-all ]; then
-        RAN=$((RAN + 1)); log "run [test-all]: mọi lớp test qua test_list/test_unit, không coverage (XT_GATE_ALL_TESTS=1)"
+        RAN=$((RAN + 1)); phase test-all; log "run [test-all]: mọi lớp test qua test_list/test_unit, không coverage (XT_GATE_ALL_TESTS=1)"
         ( unset XT_GATE_ALL_TESTS; test_shard 1 1 ) # không rò cờ vào test con: test của chính gate-fast đọc cờ này
       else
         run_task "$t"
@@ -844,5 +911,5 @@ case "$TASK" in
     guard_ok "$C" || exit 126
     ( cd "$ROOT" && bash -o pipefail -c "$C" ); exit $? ;;
   *)
-    log "task không hợp lệ: '$TASK' (format|lint|typecheck|test|build|gate|gate-fast|gate-par|test-shard|test-combine|test-weights|test-mode|e2e-mode|e2e|require|setup|bootstrap)"; exit 2 ;;
+    log "task không hợp lệ: '$TASK' (format|lint|typecheck|test|build|critical|gate|gate-fast|gate-par|test-shard|test-combine|test-weights|test-mode|e2e-mode|e2e|require|setup|bootstrap)"; exit 2 ;;
 esac
